@@ -1,9 +1,6 @@
 
-# Beads / Dolt files (added by bd init)
-.dolt/
+# Local database files
 *.db
-.beads-credential-key
-.beads/proxieddb/
 *.gate.lock*
 
 # BEGIN swamp managed section - DO NOT EDIT
