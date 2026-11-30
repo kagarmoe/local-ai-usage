@@ -1,4 +1,4 @@
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.3.6";
 import { calibrate, costCheck } from "./_lib/calibrate.ts";
 import { parseClaude } from "./_lib/claude.ts";
 import { loadPrices, type Prices, PricesSchema, priceCall, type Rate, RateSchema, savePrices } from "./_lib/prices.ts";
@@ -52,6 +52,13 @@ export const model = {
     projectsDir: z.string().default("~/.claude/projects"),
     pricesFile: z.string().default("prices.yaml"),
   }),
+  upgrades: [
+    {
+      toVersion: "2026.10.09.1",
+      description: "Initial baseline schema for claude-code globalArguments",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   resources: {
     weekly: { description: "One ISO week of Claude Code usage", schema: Weekly, lifetime: "infinite", garbageCollection: 3 },
     status: { description: "Configuration check", schema: Status, lifetime: "infinite", garbageCollection: 1 },

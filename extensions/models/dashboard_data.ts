@@ -1,4 +1,4 @@
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.3.6";
 import type { Ctx } from "./_lib/scan.ts";
 import { render } from "./_lib/dashboard_data.ts";
 
@@ -8,6 +8,13 @@ export const model = {
   type: "@kagarmoe/local-ai-usage/dashboard-data",
   version: "2026.10.09.1",
   globalArguments: z.object({ public: z.unknown() }),
+  upgrades: [
+    {
+      toVersion: "2026.10.09.1",
+      description: "Initial baseline schema for dashboard-data globalArguments",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   resources: {
     data: {
       description: "The dashboard's data files (data/weeks.jsonl, data/meta.json) and their hash, generatedAt excluded",

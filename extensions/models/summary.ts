@@ -1,5 +1,5 @@
 import { parse } from "jsr:@std/yaml@1.3.0";
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.3.6";
 import type { Ctx, WeeklySnapshot } from "./_lib/scan.ts";
 import { buildSummary, renderMarkdown } from "./_lib/summary.ts";
 
@@ -13,6 +13,13 @@ export const model = {
     sources: z.array(z.string()).default(["claude-code", "codex"]),
     eventsFile: z.string().default("events.yaml"),
   }),
+  upgrades: [
+    {
+      toVersion: "2026.10.17.1",
+      description: "Initial baseline schema for summary globalArguments",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   resources: {
     summary: {
       description: "Public summary and private markdown",

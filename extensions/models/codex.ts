@@ -1,4 +1,4 @@
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.3.6";
 import { parseCodex } from "./_lib/codex.ts";
 import { loadPrices, type Prices, PricesSchema, priceCall } from "./_lib/prices.ts";
 import { buildSnapshots, type Ctx, scanFlow, statusFlow, storedWeeks } from "./_lib/scan.ts";
@@ -36,6 +36,13 @@ export const model = {
     sessionsDir: z.string().default("~/.codex/sessions"),
     pricesFile: z.string().default("prices.yaml"),
   }),
+  upgrades: [
+    {
+      toVersion: "2026.10.09.1",
+      description: "Initial baseline schema for codex globalArguments",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   resources: {
     weekly: { description: "One ISO week of Codex usage", schema: Weekly, lifetime: "infinite", garbageCollection: 3 },
     status: { description: "Configuration check", schema: Status, lifetime: "infinite", garbageCollection: 1 },

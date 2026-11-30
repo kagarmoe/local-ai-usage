@@ -1,4 +1,4 @@
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.3.6";
 import type { Ctx } from "./_lib/scan.ts";
 import { blobPut } from "./_lib/blob_upload.ts";
 import type { DataFile } from "./_lib/dashboard_data.ts";
@@ -9,6 +9,13 @@ export const model = {
   type: "@kagarmoe/local-ai-usage/blob-upload",
   version: "2026.10.09.1",
   globalArguments: z.object({ token: z.string().meta({ sensitive: true }) }),
+  upgrades: [
+    {
+      toVersion: "2026.10.09.1",
+      description: "Initial baseline schema for blob-upload globalArguments",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   resources: {
     upload: {
       description: "Hash and pathnames of the last successful upload",

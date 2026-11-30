@@ -1,4 +1,4 @@
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.3.6";
 import { addRates, loadPrices, type Prices, PricesSchema, type Rate, savePrices } from "./_lib/prices.ts";
 import type { Ctx } from "./_lib/scan.ts";
 
@@ -13,6 +13,13 @@ export const model = {
     pricesFile: z.string().default("prices.yaml"),
     calibrationSources: z.array(z.string()).default(["claude-code"]),
   }),
+  upgrades: [
+    {
+      toVersion: "2026.10.16.1",
+      description: "Initial baseline schema for prices globalArguments",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   resources: {
     prices: {
       description: "prices.yaml as last loaded or merged",
