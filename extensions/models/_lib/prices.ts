@@ -1,5 +1,5 @@
 import { parse, stringify } from "jsr:@std/yaml@1.3.0";
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.3.6";
 
 /** USD per million tokens. */
 export const RateSchema = z.object({ input: z.number(), cacheRead: z.number(), cacheWrite: z.number(), output: z.number() });
