@@ -13,6 +13,8 @@ export type WeeklySnapshot = {
   summary: ToolWeek | null;
   costCheck?: { sessions: number; deltaPct: number }; // claudeCode
   rateLimits?: { fiveHourPeakPct: number | null; weeklyPeakPct: number | null }; // codex
+  /** Set when the week was rebuilt from the published dashboard data, not from logs: `private` is then empty. */
+  seeded?: { from: string; generatedAt: string };
   /** Never published. */
   private: {
     skippedLines: number;
@@ -97,6 +99,56 @@ export function buildSnapshots(o: {
 export async function storedWeeks(ctx: Ctx): Promise<Set<string>> {
   const rows = await ctx.queryData(`modelName == "${ctx.definition.name}" && specName == "weekly"`);
   return new Set(rows.map((r) => String((r as { name: string }).name).replace(/^weekly-/, "")));
+}
+
+/** One week of the published dashboard data (data/weeks.jsonl): a tool is null when it had no calls. */
+export type PublishedWeek = { week: string; start: string; status: string } & Partial<Record<Tool, any>>;
+
+/** Read the published dashboard data, data/meta.json and data/weeks.jsonl, from a directory or an https base URL. */
+export async function readPublished(source: string): Promise<{ meta: { schemaVersion: number; generatedAt: string }; weeks: PublishedWeek[] }> {
+  const read = async (name: string) => {
+    if (!/^https?:\/\//.test(source)) return Deno.readTextFileSync(`${expandHome(source).replace(/\/+$/, "")}/${name}`);
+    const r = await fetch(`${source.replace(/\/+$/, "")}/${name}`);
+    if (!r.ok) throw new Error(`GET ${name} from ${source}: HTTP ${r.status}`);
+    return await r.text();
+  };
+  const meta = JSON.parse(await read("meta.json"));
+  if (meta?.schemaVersion !== 1) throw new Error(`unsupported published schemaVersion: ${meta?.schemaVersion}`);
+  const weeks = (await read("weeks.jsonl")).split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as PublishedWeek);
+  return { meta, weeks };
+}
+
+/**
+ * Snapshots rebuilt from published weeks, skipping weeks in `skip`. Only the public fields survive publication:
+ * `private` is empty and `seeded` marks the snapshot. Republishing them reproduces the published weeks.
+ */
+export function snapshotsFromPublished(tool: Tool, meta: { generatedAt: string }, weeks: PublishedWeek[], skip: Set<string>, from: string): WeeklySnapshot[] {
+  return weeks.filter((w) => !skip.has(w.week)).map((w) => {
+    const t = w[tool] ?? null;
+    const { complete, costCheck, rateLimits, ...summary } = t ?? {};
+    return {
+      tool,
+      week: w.week,
+      start: w.start,
+      complete: t ? complete : w.status === "complete",
+      scannedAt: meta.generatedAt, // keeps the summary's generatedAt unchanged
+      summary: t ? (summary as ToolWeek) : null,
+      ...(costCheck ? { costCheck } : {}),
+      ...(rateLimits ? { rateLimits } : {}),
+      seeded: { from, generatedAt: meta.generatedAt },
+      private: { skippedLines: 0, unpricedModels: [], projects: {}, subagentModelsByProject: {} },
+    };
+  });
+}
+
+/** Seed weeks this model has no snapshot for from the published dashboard data. Never overwrites a stored week. */
+export async function seedFlow(ctx: Ctx, tool: Tool, source: string) {
+  const { meta, weeks } = await readPublished(source);
+  const snaps = snapshotsFromPublished(tool, meta, weeks, await storedWeeks(ctx), source);
+  const dataHandles = [];
+  for (const s of snaps) dataHandles.push(await ctx.writeResource("weekly", `weekly-${s.week}`, s));
+  ctx.logger.info("Seeded {n} of {total} published weeks", { n: dataHandles.length, total: weeks.length });
+  return { dataHandles };
 }
 
 /** Shared scan: pick weeks, parse only files written since the earliest one, write a `weekly` resource per week. */

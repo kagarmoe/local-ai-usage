@@ -5,5 +5,5 @@ name: ai-usage-alerts
 version: 1
 tags: {}
 globalArguments:
-  webhookUrl: '${{ vault.get("secrets", "ai_usage_discord_web_url") }}'
+  webhookUrl: '${{ vault.get("oikos-serve", "ai_usage_discord_web_url") }}'
 methods: {}

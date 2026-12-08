@@ -7,5 +7,5 @@ tags:
   project: local-ai-usage
   component: dashboard
 globalArguments:
-  token: '${{ vault.get("secrets", "vercel-token") }}'
+  token: '${{ vault.get("oikos-serve", "vercel-hippolyta/credential") }}'
 methods: {}

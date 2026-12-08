@@ -3,8 +3,15 @@ name: local-ai-usage-weekly
 tags: {}
 reports:
   require: ["@kagarmoe/local-ai-usage-report"]
+inputs:
+  properties:
+    publish:
+      type: boolean
+      default: true
+      description: Upload the dashboard data to Vercel Blob; false builds and renders without publishing
 trigger:
-  # swamp serve on Hestia (WSL) fires this; the scans run on hippolyta, where the logs are.
+  # swamp serve on Boudicca (swamp-serve-local-ai-usage, port 9444) fires this; the scans run on
+  # hippolyta, where the logs are.
   # Four times a day so a run lands while hippolyta is awake; scans only add missing weeks, and
   # upload is a no-op when nothing changed.
   schedule: "17 9,13,17,21 * * *"
@@ -78,7 +85,8 @@ jobs:
             condition:
               type: succeeded
         # Skips unchanged data (the workflow runs four times a day); works before the first upload.
-        guard: '${{ data.latest("dashboard-upload", "upload").?attributes.?hash.orValue("") == data.latest("dashboard-data", "data").attributes.hash }}'
+        # Also skipped when the run asks not to publish.
+        guard: '${{ !inputs.publish || data.latest("dashboard-upload", "upload").?attributes.?hash.orValue("") == data.latest("dashboard-data", "data").attributes.hash }}'
         task:
           type: model_method
           modelIdOrName: dashboard-upload
@@ -102,7 +110,7 @@ jobs:
           modelIdOrName: ai-usage-alerts
           methodName: send
           inputs:
-            content: "❌ local-ai-usage-weekly failed, so the dashboard was not updated. Details (WSL ~/repos/local-ai-usage): swamp report get @swamp/workflow-summary --workflow local-ai-usage-weekly"
+            content: "❌ local-ai-usage-weekly failed, so the dashboard was not updated. Details (Boudicca): swamp report get @swamp/workflow-summary --workflow local-ai-usage-weekly --server https://boudicca.tail77c8b9.ts.net:9444"
             username: local-ai-usage
         allowFailure: true
 version: 1

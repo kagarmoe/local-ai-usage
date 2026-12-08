@@ -89,6 +89,7 @@ export function renderMarkdown(snaps: WeeklySnapshot[]): string {
     }
     const t = s.summary.tokens;
     out.push(`Calls ${s.summary.calls}, sessions ${s.summary.sessions}, input ${fmt(t.input + t.cacheRead + t.cacheWrite)}, output ${fmt(t.output)}, cost ${usd(s.summary.costUSD)}.`);
+    if (s.seeded) out.push(`Seeded from the published data of ${s.seeded.generatedAt}: no project detail.`);
     if (s.costCheck && Math.abs(s.costCheck.deltaPct) > 2) {
       out.push(`**Price drift:** estimate differs from Claude Code's cost by ${s.costCheck.deltaPct}% over ${s.costCheck.sessions} sessions. Check prices.yaml.`);
     }
