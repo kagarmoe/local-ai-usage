@@ -11,5 +11,5 @@ globalArguments:
   name: ai-usage
   access: public
   projectId: '${{ data.latest("dashboard-project", "ai-usage").attributes.id }}'
-  token: '${{ vault.get("oikos-serve", "vercel-hippolyta/credential") }}'
+  token: '${{ vault.get("oikos-serve", "Vercel Personal Access Token/credential") }}'
 methods: {}
