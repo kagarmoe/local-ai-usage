@@ -1,7 +1,7 @@
 import { z } from "npm:zod@4.3.6";
 import { parseCodex } from "./_lib/codex.ts";
 import { loadPrices, type Prices, PricesSchema, priceCall } from "./_lib/prices.ts";
-import { buildSnapshots, type Ctx, scanFlow, statusFlow, storedWeeks } from "./_lib/scan.ts";
+import { buildSnapshots, type Ctx, scanFlow, seedFlow, statusFlow, storedWeeks } from "./_lib/scan.ts";
 import { completedWeeks } from "./_lib/week.ts";
 
 const Weekly = z.looseObject({ tool: z.literal("codex"), week: z.string(), start: z.string(), complete: z.boolean() });
@@ -61,6 +61,11 @@ export const model = {
       arguments: z.object({ week: z.string().regex(/^\d{4}-W\d{2}$/), ...ScanArgs }),
       execute: (args: { week: string; prices?: Prices }, ctx: Ctx) =>
         scanFlow(ctx, ctx.globalArgs.sessionsDir, () => [args.week], build(ctx, args.prices)),
+    },
+    seed: {
+      description: "Seed weeks with no snapshot from the published dashboard data (meta.json and weeks.jsonl)",
+      arguments: z.object({ source: z.string().min(1).describe("Directory or https base URL holding meta.json and weeks.jsonl") }),
+      execute: (args: { source: string }, ctx: Ctx) => seedFlow(ctx, "codex", args.source),
     },
     status: {
       description: "Report whether session logs and prices are configured",

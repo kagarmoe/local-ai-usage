@@ -2,7 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import { calibrate, costCheck } from "./_lib/calibrate.ts";
 import { parseClaude } from "./_lib/claude.ts";
 import { loadPrices, type Prices, PricesSchema, priceCall, type Rate, RateSchema, savePrices } from "./_lib/prices.ts";
-import { buildSnapshots, type Ctx, expandHome, scanFlow, statusFlow, storedWeeks } from "./_lib/scan.ts";
+import { buildSnapshots, type Ctx, expandHome, scanFlow, seedFlow, statusFlow, storedWeeks } from "./_lib/scan.ts";
 import { completedWeeks } from "./_lib/week.ts";
 
 const Weekly = z.looseObject({ tool: z.literal("claudeCode"), week: z.string(), start: z.string(), complete: z.boolean() });
@@ -82,6 +82,11 @@ export const model = {
       description: "Re-scan one ISO week; writes a new version",
       arguments: z.object({ week: z.string().regex(/^\d{4}-W\d{2}$/), ...ScanArgs }),
       execute: (args: { week: string; prices?: Prices }, ctx: Ctx) => scanAndCalibrate(ctx, args.prices, () => [args.week]),
+    },
+    seed: {
+      description: "Seed weeks with no snapshot from the published dashboard data (meta.json and weeks.jsonl)",
+      arguments: z.object({ source: z.string().min(1).describe("Directory or https base URL holding meta.json and weeks.jsonl") }),
+      execute: (args: { source: string }, ctx: Ctx) => seedFlow(ctx, "claudeCode", args.source),
     },
     status: {
       description: "Report whether transcripts and prices are configured",

@@ -10,5 +10,5 @@ globalArguments:
   teamId: team_SMACO8iOr6wPIGx5as56P468
   idOrName: '${{ data.latest("dashboard-project", "ai-usage").attributes.id }}'
   name: ai-usage.kimberlygarmoe.com
-  token: '${{ vault.get("secrets", "vercel-token") }}'
+  token: '${{ vault.get("oikos-serve", "vercel-hippolyta/credential") }}'
 methods: {}
