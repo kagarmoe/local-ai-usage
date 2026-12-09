@@ -4,5 +4,10 @@ id: 0cb5c93a-c295-4270-bfb8-fb488c4f9534
 name: codex
 version: 1
 tags: {}
-globalArguments: {}
+# Scans the chat archive on Boudicca (oikos chat-logs collects every machine's
+# ~/.codex sessions nightly), not one machine's live logs.
+globalArguments:
+  sessionsDirs:
+    - ~/ai-transcripts-archive/machines/*/codex/*codex-sessions
+    - ~/ai-transcripts-archive/machines/*/codex/*codex-archived
 methods: {}

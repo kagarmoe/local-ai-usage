@@ -4,5 +4,11 @@ id: 0f136e6c-3da4-4062-9bd5-37131faf0db2
 name: claude-code
 version: 1
 tags: {}
-globalArguments: {}
+# Scans the chat archive on Boudicca (oikos chat-logs collects every machine's
+# ~/.claude/projects nightly), not one machine's live logs: every machine counts,
+# and the archive keeps what Claude Code prunes after cleanupPeriodDays.
+globalArguments:
+  projectsDirs:
+    - ~/ai-transcripts-archive/machines/*/claude/*claude-projects
+    - ~/ai-transcripts-archive/machines/hippolyta/ai-transcripts-archive/raw/claude_code
 methods: {}
