@@ -75,6 +75,14 @@ jobs:
             recent: 2
             prices: '${{ data.latest("prices", "prices").attributes }}'
         allowFailure: true
+      # App chats from the monthly data exports (estimated tokens), published as data/apps.json.
+      - name: scan-app-chats
+        task:
+          type: model_method
+          modelIdOrName: app-chats
+          methodName: scan
+          inputs: {}
+        allowFailure: true
   - name: build
     dependsOn:
       - job: scan

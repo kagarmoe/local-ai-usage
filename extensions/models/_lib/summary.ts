@@ -47,11 +47,36 @@ const PublicTool = z.object({
   costCheck: z.object({ sessions: n, deltaPct: n }).optional(),
   rateLimits: z.object({ fiveHourPeakPct: nn, weeklyPeakPct: nn }).optional(),
 });
+// App chats: counts only. Model ids go through the same allowlist as the tools' model mixes.
+const AppStat = z.object({
+  conversations: n, messages: n, userMessages: n, assistantMessages: n, estTokens: n,
+  models: z.record(z.string(), n).transform((m) => {
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(m)) {
+      const key = PLAIN_ID.test(k) ? k : "other";
+      out[key] = (out[key] ?? 0) + v;
+    }
+    return out;
+  }),
+});
+const PublicApps = z.object({
+  charsPerToken: n,
+  weeks: z.array(z.object({
+    week: z.string(), start: z.string(),
+    chatgpt: AppStat.optional(), claude: AppStat.optional(), claudeDesign: AppStat.optional(), muse: AppStat.optional(),
+  })),
+});
+export type PublicApps = z.infer<typeof PublicApps>;
+
+/** The app chats series as published: no scan time (it changes every run), no text, no titles. */
+export const publicApps = (apps: { charsPerToken: number; weeks: unknown[] } | null | undefined): PublicApps | null =>
+  apps ? PublicApps.parse({ charsPerToken: apps.charsPerToken, weeks: apps.weeks }) : null;
+
 const publicTool = (s: WeeklySnapshot | undefined) =>
   s?.summary ? PublicTool.parse({ ...s.summary, complete: s.complete, costCheck: s.costCheck, rateLimits: s.rateLimits }) : null;
 
 /** The public contract. Reads only `summary`, `costCheck`, and `rateLimits` from snapshots; `private` never leaves. */
-export function buildSummary(snaps: WeeklySnapshot[], events: Event[]) {
+export function buildSummary(snaps: WeeklySnapshot[], events: Event[], apps?: PublicApps | null) {
   const get = (week: string, tool: Tool) => snaps.find((s) => s.week === week && s.tool === tool);
   const weeks = [...new Set(snaps.map((s) => s.week))].sort().reverse(); // newest first; publish names its commit after weeks[0]
   return {
@@ -71,6 +96,7 @@ export function buildSummary(snaps: WeeklySnapshot[], events: Event[]) {
         codex: publicTool(cx),
       };
     }),
+    ...(apps ? { apps } : {})
   };
 }
 

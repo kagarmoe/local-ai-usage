@@ -1,7 +1,7 @@
 import { parse } from "jsr:@std/yaml@1.3.0";
 import { z } from "npm:zod@4.3.6";
 import type { Ctx, WeeklySnapshot } from "./_lib/scan.ts";
-import { buildSummary, renderMarkdown } from "./_lib/summary.ts";
+import { buildSummary, publicApps, renderMarkdown } from "./_lib/summary.ts";
 
 // events.yaml is hand-edited: validate it at the boundary.
 const Events = z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), label: z.string().min(1) }));
@@ -11,6 +11,7 @@ export const model = {
   version: "2026.10.17.1",
   globalArguments: z.object({
     sources: z.array(z.string()).default(["claude-code", "codex"]),
+    apps: z.string().default("app-chats").describe("app-chats behavior whose latest apps resource is published as data/apps.json"),
     eventsFile: z.string().default("events.yaml"),
   }),
   upgrades: [
@@ -39,7 +40,9 @@ export const model = {
           snaps.push(...rows.map((r) => (typeof r === "string" ? JSON.parse(r) : r) as WeeklySnapshot));
         }
         const events = Events.parse(parse(Deno.readTextFileSync(`${ctx.repoDir}/${ctx.globalArgs.eventsFile}`)) ?? []);
-        const pub = buildSummary(snaps, events);
+        const appRows = await ctx.queryData(`modelName == "${ctx.globalArgs.apps}" && specName == "apps"`, "content");
+        const apps = appRows.length ? (typeof appRows[0] === "string" ? JSON.parse(appRows[0]) : appRows[0]) : null;
+        const pub = buildSummary(snaps, events, publicApps(apps));
         ctx.logger.info("Built {weeks} weeks", { weeks: pub.weeks.length });
         return { dataHandles: [await ctx.writeResource("summary", "summary", { public: pub, markdown: renderMarkdown(snaps) })] };
       },

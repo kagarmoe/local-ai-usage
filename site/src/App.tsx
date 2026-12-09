@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { BothTools, ContextCard, CostCard, MixCard, RateLimits, TokensCard, Trend } from "@/components/Charts";
+import { AppChatsCard, BothTools, ContextCard, CostCard, MixCard, RateLimits, TokensCard, Trend } from "@/components/Charts";
 import { Breadcrumb, DayView, MeasureSwitch, WeekList, WeekView } from "@/components/Drill";
 import { Heatmap } from "@/components/Heatmap";
 import { KpiRows } from "@/components/KpiCards";
 import { NavProvider, useGo, useLocationSearch } from "@/components/Nav";
+import { appRows, appTotals, type Apps } from "@/lib/apps";
 import { days, drillWeeks, href, parseView, type Nav } from "@/lib/drill";
 import { cacheReadPct, heatmap, kpis, modelMix, parseWeeks, span, tokenRows, TOOL_NAMES, TOOLS, weekly, WHICH, type Measure, type Meta, type Row, type Week } from "@/lib/shape";
 
-type State = { status: "loading" } | { status: "error" } | { status: "ok"; meta: Meta; weeks: Week[] };
+type State = { status: "loading" } | { status: "error" } | { status: "ok"; meta: Meta; weeks: Week[]; apps: Apps | null };
 
 export default function App() {
   const [s, setS] = useState<State>({ status: "loading" });
@@ -17,8 +18,10 @@ export default function App() {
       if (!r.ok) throw new Error(`${p}: ${r.status}`);
       return r.text();
     });
-    Promise.all([get("/data/meta.json"), get("/data/weeks.jsonl")])
-      .then(([m, w]) => setS({ status: "ok", meta: JSON.parse(m), weeks: parseWeeks(w) }))
+    // data/apps.json is optional: the dashboard works without the app chats series.
+    const apps = get("/data/apps.json").then((t) => JSON.parse(t) as Apps, () => null);
+    Promise.all([get("/data/meta.json"), get("/data/weeks.jsonl"), apps])
+      .then(([m, w, a]) => setS({ status: "ok", meta: JSON.parse(m), weeks: parseWeeks(w), apps: a }))
       .catch(() => setS({ status: "error" }));
   }, []);
   return (
@@ -34,13 +37,13 @@ export default function App() {
         </header>
         {s.status === "loading" && <p role="status">Loading usage data…</p>}
         {s.status === "error" && <p role="alert">Could not load usage data.</p>}
-        {s.status === "ok" && <Routed meta={s.meta} weeks={s.weeks} nav={parseView(search, s.weeks)} />}
+        {s.status === "ok" && <Routed meta={s.meta} weeks={s.weeks} apps={s.apps} nav={parseView(search, s.weeks)} />}
       </main>
     </NavProvider>
   );
 }
 
-function Routed({ meta, weeks, nav: { view, by, notice } }: { meta: Meta; weeks: Week[]; nav: Nav }) {
+function Routed({ meta, weeks, apps, nav: { view, by, notice } }: { meta: Meta; weeks: Week[]; apps: Apps | null; nav: Nav }) {
   const heading = useRef<HTMLHeadingElement>(null), shown = useRef<string | null>(null);
   const week = view.level === "overview" ? null : view.week.week;
   const day = view.level === "day" ? days(view.week).find((d) => d.date === view.day) ?? null : null;
@@ -61,6 +64,7 @@ function Routed({ meta, weeks, nav: { view, by, notice } }: { meta: Meta; weeks:
       <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold focus:outline-none">{day ? `${day.label}, ${week}` : week ?? "All weeks"}</h2>
       {notice && <p role="status" className="rounded-md border px-3 py-2 text-sm">{notice}</p>}
       {view.level === "overview" && <Overview meta={meta} weeks={weeks} by={by} />}
+      {view.level === "overview" && <AppChats apps={apps} />}
       {view.level === "week" && <WeekView weeks={weeks} w={view.week} by={by} />}
       {view.level === "day" && <DayView weeks={weeks} w={view.week} day={view.day} by={by} />}
     </>
@@ -97,5 +101,24 @@ function Overview({ meta, weeks, by }: { meta: Meta; weeks: Week[]; by: Measure 
       <Heatmap grid={heatmap(weeks)} scope="summed over all complete weeks" />
       <WeekList weeks={drillWeeks(weeks)} by={by} />
     </>
+  );
+}
+
+/** App chats from the monthly data exports: estimated, so kept apart from the measured tool series. */
+function AppChats({ apps }: { apps: Apps | null }) {
+  if (!apps || apps.weeks.length === 0) return null;
+  const totals = appTotals(apps, "messages");
+  return (
+    <section aria-labelledby="app-chats" className="space-y-4">
+      <h2 id="app-chats" className="text-xl font-semibold">App chats (estimated)</h2>
+      <p className="text-sm text-muted-foreground">
+        Chats in the ChatGPT, Claude and Muse apps, from their data exports ({totals.map((t) => `${t.label} ${t.total.toLocaleString()}`).join(", ")} messages).
+        The exports have no token counts, so tokens are estimated from text length and are not comparable to the Claude Code and Codex numbers above.
+      </p>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <AppChatsCard data={appRows(apps, "messages")} measure="messages" charsPerToken={apps.charsPerToken} />
+        <AppChatsCard data={appRows(apps, "estTokens")} measure="estTokens" charsPerToken={apps.charsPerToken} />
+      </div>
+    </section>
   );
 }

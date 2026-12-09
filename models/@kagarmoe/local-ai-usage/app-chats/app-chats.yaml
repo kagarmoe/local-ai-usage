@@ -1,0 +1,10 @@
+type: '@kagarmoe/local-ai-usage/app-chats'
+typeVersion: 2026.12.09.1
+id: fe16179b-6be2-4ffa-9970-7653fcb4734c
+name: app-chats
+version: 1
+tags: {}
+# Reads the app data exports in the chat archive on Boudicca (ChatGPT, Claude.ai,
+# Claude Design, and Muse's merged turns); the defaults point there.
+globalArguments: {}
+methods: {}
