@@ -1,0 +1,20 @@
+id: 393c9f3d-966b-4763-9e7f-a3106e507e42
+name: openai-prices-weekly
+description: >-
+  Record OpenAI's current API list prices (Standard, short context) as this
+  month's Codex price table in prices.yaml, so new Codex weeks are priced at
+  the rates in effect when they ran. Weeks already priced keep their cost.
+tags: {}
+# Mondays 08:00 Pacific, before local-ai-usage-weekly's 09:17 run.
+trigger:
+  schedule: "0 8 * * 1"
+jobs:
+  - name: prices
+    steps:
+      - name: fetch-openai
+        task:
+          type: model_method
+          modelIdOrName: prices
+          methodName: fetchOpenAI
+          inputs: {}
+version: 1
