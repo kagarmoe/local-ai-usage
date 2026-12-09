@@ -75,6 +75,20 @@ jobs:
             recent: 2
             prices: '${{ data.latest("prices", "prices").attributes }}'
         allowFailure: true
+      # Codex weeks stored without a cost (before Codex had prices): exact from logs where they exist, else
+      # estimated from per-day model totals. Priced weeks are left alone, so this is a no-op once all are priced.
+      - name: reprice-codex
+        dependsOn:
+          - step: rescan-codex
+            condition:
+              type: completed
+        task:
+          type: model_method
+          modelIdOrName: codex
+          methodName: reprice
+          inputs:
+            prices: '${{ data.latest("prices", "prices").attributes }}'
+        allowFailure: true
       # App chats from the monthly data exports (estimated tokens), published as data/apps.json.
       - name: scan-app-chats
         task:

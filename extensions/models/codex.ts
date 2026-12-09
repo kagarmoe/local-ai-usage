@@ -1,9 +1,12 @@
 import { z } from "npm:zod@4.3.6";
 import { parseCodex } from "./_lib/codex.ts";
-import { loadPrices, type Prices, PricesSchema, priceCall } from "./_lib/prices.ts";
+import { codexRate, loadPrices, type Prices, PricesSchema, priceCodexCall } from "./_lib/prices.ts";
+import { repriceSnapshot } from "./_lib/reprice.ts";
 import {
   buildSnapshots,
   type Ctx,
+  logFilesIn,
+  type WeeklySnapshot,
   restoreFlow,
   scanDirs,
   scanFlow,
@@ -12,7 +15,7 @@ import {
   storedSnapshots,
   storedWeeks,
 } from "./_lib/scan.ts";
-import { completedWeeks, recentWeeks } from "./_lib/week.ts";
+import { completedWeeks, recentWeeks, weekBounds } from "./_lib/week.ts";
 
 const Weekly = z.looseObject({ tool: z.literal("codex"), week: z.string(), start: z.string(), complete: z.boolean() });
 const Status = z.looseObject({ configured: z.boolean(), dir: z.string(), hint: z.string().nullable() });
@@ -26,12 +29,12 @@ const peak = (xs: (number | null)[]) => {
 /** Rates come from `given` (a worker run, where repoDir is no checkout) or from prices.yaml (a local run). */
 function build(ctx: Ctx, given: Prices | undefined) {
   return (files: string[], weeks: string[], oldest: Date, now: Date) => {
-    const priceTable = (given ?? loadPrices(`${ctx.repoDir}/${ctx.globalArgs.pricesFile}`)).codex;
+    const prices = given ?? loadPrices(`${ctx.repoDir}/${ctx.globalArgs.pricesFile}`);
     // A rollout file can be archived twice (from sessions/ and later archived_sessions/): count it once.
     const byName = new Map<string, string>();
     for (const f of files) byName.set(f.slice(f.lastIndexOf("/") + 1), f);
     const { calls, rates, skipped } = parseCodex([...byName.values()]);
-    for (const c of calls) c.costUSD = priceCall(priceTable, c);
+    for (const c of calls) c.costUSD = priceCodexCall(prices, c);
     return buildSnapshots({
       tool: "codex", weeks, calls, oldest, now, skipped,
       extras: (_week, start, end) => {
@@ -90,6 +93,51 @@ export const model = {
       execute: async (args: { recent: number; weeks?: string[]; prices?: Prices }, ctx: Ctx) =>
         scanFlow(ctx, dirs(ctx), (o, n) => args.weeks ?? recentWeeks(o, n, args.recent), build(ctx, args.prices), await storedSnapshots(ctx)),
     },
+    reprice: {
+      description:
+        "Give weeks stored without a cost one: re-scan them exactly where the logs are still there, else estimate from their per-day model totals (marked repriced). Priced weeks are left as they are.",
+      arguments: z.object(ScanArgs),
+      execute: async (args: { prices?: Prices }, ctx: Ctx) => {
+        const prices = args.prices ?? loadPrices(`${ctx.repoDir}/${ctx.globalArgs.pricesFile}`);
+        const stored = await storedSnapshots(ctx);
+        const unpriced = [...stored.values()].filter((s) => s.summary && s.summary.costUSD === null).map((s) => s.week).sort();
+        if (!unpriced.length) {
+          ctx.logger.info("No unpriced weeks");
+          return { dataHandles: [] };
+        }
+        // Exact first: a fresh scan with at least as many calls as the stored week has all its calls, priced.
+        const exact = new Set<string>();
+        const dataHandles = [];
+        let fresh: WeeklySnapshot[] = [];
+        try {
+          const { files } = logFilesIn(dirs(ctx));
+          const from = weekBounds(unpriced[0]).start;
+          const paths = files.filter((f) => f.modified >= from).map((f) => f.path);
+          const oldest = new Date(Math.min(...files.map((f) => f.born.getTime())));
+          fresh = build(ctx, prices)(paths, unpriced, oldest, new Date());
+        } catch {
+          // no logs at all: everything is estimated below
+        }
+        for (const f of fresh) {
+          const cur = stored.get(f.week)!;
+          if ((f.summary?.calls ?? 0) >= (cur.summary?.calls ?? 0) && f.summary?.costUSD !== null) {
+            dataHandles.push(await ctx.writeResource("weekly", `weekly-${f.week}`, { ...f, ...(cur.restored ? { restored: cur.restored } : {}) }));
+            exact.add(f.week);
+          }
+        }
+        for (const week of unpriced.filter((w) => !exact.has(w))) {
+          const est = repriceSnapshot(stored.get(week)!, (model, date) => codexRate(prices, model, date.slice(0, 7)));
+          if (est.summary?.costUSD === null) continue;
+          dataHandles.push(await ctx.writeResource("weekly", `weekly-${week}`, est));
+        }
+        ctx.logger.info("Priced {n} of {total} unpriced weeks: {exact} exactly from logs, the rest estimated", {
+          n: dataHandles.length,
+          total: unpriced.length,
+          exact: exact.size,
+        });
+        return { dataHandles };
+      },
+    },
     restore: {
       description: "Restore weeks from snapshots of an earlier datastore (JSON lines); only missing or seeded weeks are replaced",
       arguments: z.object({ source: z.string().min(1).describe("Path to a JSON-lines file of weekly snapshots") }),
@@ -104,7 +152,10 @@ export const model = {
       description: "Report whether session logs and prices are configured",
       arguments: z.object({}),
       execute: (_args: Record<string, never>, ctx: Ctx) =>
-        statusFlow(ctx, dirs(ctx), Object.keys(loadPrices(`${ctx.repoDir}/${ctx.globalArgs.pricesFile}`).codex)),
+        statusFlow(ctx, dirs(ctx), (() => {
+          const p = loadPrices(`${ctx.repoDir}/${ctx.globalArgs.pricesFile}`);
+          return [...new Set([...Object.keys(p.codex), ...Object.values(p.codexByMonth ?? {}).flatMap(Object.keys)])];
+        })()),
     },
   },
 };

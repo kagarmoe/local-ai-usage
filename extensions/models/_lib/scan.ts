@@ -17,6 +17,8 @@ export type WeeklySnapshot = {
   seeded?: { from: string; generatedAt: string };
   /** Set when the week was restored from a backup of an earlier datastore (with its private detail). */
   restored?: { from: string };
+  /** Set when a week stored without a cost was priced later from its per-day model totals (an estimate). */
+  repriced?: { approximate: boolean; at: string };
   /** Never published. */
   private: {
     skippedLines: number;

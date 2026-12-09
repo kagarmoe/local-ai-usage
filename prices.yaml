@@ -10,6 +10,11 @@ claude:
     cacheWrite: 6.7451
     input: 5.3961
     output: 26.9805
+  claude-fable-5-2:
+    cacheRead: 0.6444
+    cacheWrite: 8.0554
+    input: 6.4443
+    output: 32.2215
   claude-haiku-4-5-20251001:
     cacheRead: 0.1
     cacheWrite: 1.25
@@ -30,6 +35,11 @@ claude:
     cacheWrite: 3.4363
     input: 2.749
     output: 13.745
+  'claude-opus-5-5[1m]':
+    cacheRead: 0.5743
+    cacheWrite: 7.179
+    input: 5.7432
+    output: 28.716
   'claude-opus-5[1m]':
     cacheRead: 0.5
     cacheWrite: 6.25
@@ -40,4 +50,14 @@ claude:
     cacheWrite: 2.4806
     input: 1.9845
     output: 9.9225
-codex: {}
+  'claude-sonnet-5-5[1m]':
+    cacheRead: 0.3059
+    cacheWrite: 3.8233
+    input: 3.0586
+    output: 15.293
+codex:
+  codex-auto-review:
+    cacheRead: 0.02
+    cacheWrite: 0.25
+    input: 0.2
+    output: 1.2
