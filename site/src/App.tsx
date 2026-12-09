@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppChatsCard, BothTools, ContextCard, CostCard, MixCard, RateLimits, TokensCard, Trend } from "@/components/Charts";
+import { AllTools, AppChatsCard, ContextCard, CostCard, MixCard, RateLimits, TokensCard, Trend } from "@/components/Charts";
 import { Breadcrumb, DayView, MeasureSwitch, WeekList, WeekView } from "@/components/Drill";
 import { Heatmap } from "@/components/Heatmap";
 import { KpiRows } from "@/components/KpiCards";
@@ -28,7 +28,7 @@ export default function App() {
     <NavProvider go={go}>
       <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
         <header className="space-y-1">
-          <h1 className="text-2xl font-semibold">AI usage: Claude Code and Codex</h1>
+          <h1 className="text-2xl font-semibold">AI usage: Claude Code, Codex, and OpenCode</h1>
           {s.status === "ok" && (
             <p className="text-sm text-muted-foreground">
               Token use per week against the baseline ({s.meta.baseline.label}). Data as of {new Date(s.meta.generatedAt).toLocaleString()}.
@@ -79,7 +79,7 @@ function Overview({ meta, weeks, by }: { meta: Meta; weeks: Week[]; by: Measure 
       <div className="grid gap-6 lg:grid-cols-2">
         {TOOLS.map((t) => <Trend key={t} weeks={weeks} meta={meta} tool={t} kpi={k[t].find((x) => x.label === "Input per day")!} />)}
       </div>
-      <BothTools weeks={weeks} />
+      <AllTools weeks={weeks} />
       <MeasureSwitch by={by} to={(m) => href({ by: m })} />
       <div className="grid gap-6 lg:grid-cols-2">
         {WHICH.flatMap((which) => TOOLS.map((t) => {
@@ -112,7 +112,7 @@ function AppChats({ apps }: { apps: Apps | null }) {
     <section aria-labelledby="app-chats" className="space-y-4">
       <h2 id="app-chats" className="text-xl font-semibold">App chats (estimated)</h2>
       <p className="text-sm text-muted-foreground">
-        Chats in the ChatGPT, Claude and Muse apps, from their data exports ({totals.map((t) => `${t.label} ${t.total.toLocaleString()}`).join(", ")} messages).
+        Chats in the ChatGPT, Claude, Claude Design and Muse apps, from their data exports ({totals.map((t) => `${t.label} ${t.total.toLocaleString()}`).join(", ")} messages).
         The exports have no token counts, so tokens are estimated from text length and are not comparable to the Claude Code and Codex numbers above.
       </p>
       <div className="grid gap-6 lg:grid-cols-2">

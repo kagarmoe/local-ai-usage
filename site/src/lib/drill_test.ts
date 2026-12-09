@@ -50,8 +50,12 @@ Deno.test("a tool without prices has no cost data, even in an idle hour", () => 
   assertEquals(emptyText(hourMix([w], w, "2026-09-29", "codex", "cost", "models").rows), "no data");
 });
 
-Deno.test("the week list leaves out weeks where neither tool has data", () => {
+Deno.test("the week list leaves out weeks where no tool has data", () => {
   // regression: half the real week links opened pages that said only "no data"
-  const ws = [week("2026-W40", "2026-09-28"), week("2026-W39", "2026-09-21", { claudeCode: null }), week("2026-W38", "2026-09-14")];
+  const ws = [
+    week("2026-W40", "2026-09-28"),
+    week("2026-W39", "2026-09-21", { claudeCode: null }),
+    week("2026-W38", "2026-09-14", { claudeCode: null, codex: null, opencode: tool() }),
+  ];
   assertEquals(drillWeeks(ws).map((w) => w.week), ["2026-W40", "2026-W38"]);
 });

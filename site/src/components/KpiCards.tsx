@@ -11,7 +11,7 @@ function Spark({ values }: { values: (number | null)[] }) {
   );
 }
 
-/** One row of four tiles per tool. */
+/** One row of key figures per tool. */
 export function KpiRows({ k }: { k: Record<Tool, Kpi[]> }) {
   return (
     <>

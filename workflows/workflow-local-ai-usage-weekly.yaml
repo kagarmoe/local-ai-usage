@@ -75,6 +75,25 @@ jobs:
             recent: 2
             prices: '${{ data.latest("prices", "prices").attributes }}'
         allowFailure: true
+      - name: scan-opencode
+        task:
+          type: model_method
+          modelIdOrName: opencode
+          methodName: scanMissing
+          inputs: {}
+        allowFailure: true
+      - name: rescan-opencode
+        dependsOn:
+          - step: scan-opencode
+            condition:
+              type: completed
+        task:
+          type: model_method
+          modelIdOrName: opencode
+          methodName: rescan
+          inputs:
+            recent: 2
+        allowFailure: true
       # Codex weeks stored without a cost (before Codex had prices): exact from logs where they exist, else
       # estimated from per-day model totals. Priced weeks are left alone, so this is a no-op once all are priced.
       - name: reprice-codex

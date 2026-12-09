@@ -84,16 +84,17 @@ export function buildSummary(snaps: WeeklySnapshot[], events: Event[], apps?: Pu
     // From snapshot times, not the clock: a run with no new snapshot writes an identical file.
     generatedAt: snaps.reduce((m, s) => (s.scannedAt > m ? s.scannedAt : m), ""),
     costBasis: "api-list-price-estimate",
-    baseline: { label: BASELINE.label, claudeCode: CLAUDE_BASELINE, codex: codexBaseline(snaps) },
+    baseline: { label: BASELINE.label, claudeCode: CLAUDE_BASELINE, codex: codexBaseline(snaps), opencode: null },
     events,
     weeks: weeks.map((week) => {
-      const cc = get(week, "claudeCode"), cx = get(week, "codex");
+      const cc = get(week, "claudeCode"), cx = get(week, "codex"), oc = get(week, "opencode");
       return {
         week,
-        start: (cc ?? cx)!.start,
-        status: [cc, cx].some((s) => s && !s.complete) ? "incomplete" : "complete",
+        start: (cc ?? cx ?? oc)!.start,
+        status: [cc, cx, oc].some((s) => s && !s.complete) ? "incomplete" : "complete",
         claudeCode: publicTool(cc),
         codex: publicTool(cx),
+        opencode: publicTool(oc),
       };
     }),
     ...(apps ? { apps } : {})

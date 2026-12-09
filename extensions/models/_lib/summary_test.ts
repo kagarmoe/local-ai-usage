@@ -12,32 +12,38 @@ const cx = buildSnapshots({
   tool: "codex", weeks: ["2026-W41"], oldest: new Date(2026, 9, 7), now: NOW, skipped: 0,
   calls: [call("2026-10-07T10:00:00-07:00", { model: "gpt-5.5", project: "secret-proj", session: "/Users/x/.codex/sessions/rollout-1.jsonl", costUSD: null })],
 }).map((s) => ({ ...s, rateLimits: { fiveHourPeakPct: 51, weeklyPeakPct: 14 } }));
+const oc = buildSnapshots({
+  tool: "opencode", weeks: ["2026-W41"], oldest: new Date(2026, 9, 5), now: NOW, skipped: 0,
+  calls: [call("2026-10-08T10:00:00-07:00", { model: "claude-sonnet-4-5", project: "private-opencode-project", session: "opencode-session", costUSD: 0.42 })],
+});
 const events = [{ date: "2026-10-09", label: "Plugins and skills pruned" }];
 
 Deno.test("buildSummary redacts project names, paths, and session ids", () => {
-  const json = JSON.stringify(buildSummary([...cc, ...cx], events));
-  for (const secret of ["private-app", "secret-proj", "/Users/", "0f9c1a2e", "rollout"]) assert(!json.includes(secret), secret);
+  const json = JSON.stringify(buildSummary([...cc, ...cx, ...oc], events));
+  for (const secret of ["private-app", "secret-proj", "private-opencode-project", "/Users/", "0f9c1a2e", "rollout", "opencode-session"]) assert(!json.includes(secret), secret);
 });
 
 Deno.test("buildSummary: weeks newest first, null for no data, incomplete status, per-tool extras", () => {
-  const s = buildSummary([...cc, ...cx], events);
+  const s = buildSummary([...cc, ...cx, ...oc], events);
   assertEquals(s.weeks.map((w) => [w.week, w.status]), [["2026-W41", "incomplete"], ["2026-W40", "complete"]]);
-  assertEquals([s.weeks[1].claudeCode, s.weeks[1].codex], [null, null]);
+  assertEquals([s.weeks[1].claudeCode, s.weeks[1].codex, s.weeks[1].opencode], [null, null, null]);
   assertEquals(s.weeks[0].claudeCode?.costCheck, { sessions: 1, deltaPct: 5 });
   assertEquals(s.weeks[0].codex?.rateLimits?.weeklyPeakPct, 14);
+  assertEquals(s.weeks[0].opencode?.costUSD, 0.42);
   assertEquals(s.baseline.codex, { inputPerDay: 6, peakContext: 110, weeklyRateLimitPeakPct: 14 });
+  assertEquals(s.baseline.opencode, null);
   assertEquals(s.events, events);
 });
 
 Deno.test("buildSummary is deterministic: same snapshots in any order give identical JSON", () => {
-  const a = JSON.stringify(buildSummary([...cc, ...cx], events));
-  const b = JSON.stringify(buildSummary([...cx, ...cc].reverse(), events));
+  const a = JSON.stringify(buildSummary([...cc, ...cx, ...oc], events));
+  const b = JSON.stringify(buildSummary([...oc, ...cx, ...cc].reverse(), events));
   assertEquals(a, b);
   assertEquals(JSON.parse(a).generatedAt, NOW.toISOString());
 });
 
 Deno.test("renderMarkdown flags price drift and unpriced models, with private project detail", () => {
-  const md = renderMarkdown([...cc, ...cx]);
+  const md = renderMarkdown([...cc, ...cx, ...oc]);
   assert(md.includes("Price drift"));
   assert(md.includes("Unpriced models:** gpt-5.5"));
   assert(md.includes("private-app"));
@@ -47,7 +53,7 @@ Deno.test("buildSummary publishes only contract fields, whatever else a snapshot
   const leaky = cc.map((s) => s.summary
     ? { ...s, summary: { ...s.summary, cwd: "/Users/x/leak", perDay: s.summary.perDay.map((d) => ({ ...d, project: "leak-proj" })) } }
     : s);
-  assert(!JSON.stringify(buildSummary([...leaky, ...cx], events)).includes("leak"));
+  assert(!JSON.stringify(buildSummary([...leaky, ...cx, ...oc], events)).includes("leak"));
 });
 
 Deno.test("buildSummary publishes non-plain model ids (ARNs, fine-tune ids) as other", () => {
@@ -61,6 +67,6 @@ Deno.test("buildSummary publishes non-plain model ids (ARNs, fine-tune ids) as o
 });
 
 Deno.test("buildSummary marks each tool complete or not, separately from the week status", () => {
-  const w = buildSummary([...cc, ...cx], events).weeks[0];
-  assertEquals([w.status, w.claudeCode?.complete, w.codex?.complete], ["incomplete", true, false]);
+  const w = buildSummary([...cc, ...cx, ...oc], events).weeks[0];
+  assertEquals([w.status, w.claudeCode?.complete, w.codex?.complete, w.opencode?.complete], ["incomplete", true, false, true]);
 });

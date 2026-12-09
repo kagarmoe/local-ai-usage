@@ -10,7 +10,7 @@ export const model = {
   type: "@kagarmoe/local-ai-usage/summary",
   version: "2026.10.17.1",
   globalArguments: z.object({
-    sources: z.array(z.string()).default(["claude-code", "codex"]),
+    sources: z.array(z.string()).default(["claude-code", "codex", "opencode"]),
     apps: z.string().default("app-chats").describe("app-chats behavior whose latest apps resource is published as data/apps.json"),
     eventsFile: z.string().default("events.yaml"),
   }),

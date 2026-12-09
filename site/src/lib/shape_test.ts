@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.19";
 import {
-  bothRows, changeText, emptyText, eventMarkers, fmt, heatmap, inputPerDay, kpis, modelMix, money, parseWeeks, span, sparkPath, tokenRows, trendRows,
+  changeText, emptyText, eventMarkers, fmt, heatmap, inputPerDay, kpis, modelMix, money, parseWeeks, span, sparkPath, tokenRows, toolRows, trendRows,
   type Meta, type ModelStat, type ToolWeek, type Week,
 } from "./shape.ts";
 
@@ -72,16 +72,27 @@ Deno.test("Opus share counts subagent calls on Opus models, and a % tile changes
   assertEquals([t.latest, t.baseline, t.change, changeText(t.change, t.unit)], [75, 50, 25, "up 25 points from baseline"]);
 });
 
-Deno.test("Codex token rows take reasoning out of output so the stack adds up", () => {
+Deno.test("Codex and OpenCode token rows take reasoning out of output so the stack adds up", () => {
   const codex = tool({ tokens: { input: 1, cacheRead: 2, cacheWrite: 0, output: 50, reasoning: 20 } });
   const { series, rows } = tokenRows([week("2026-W40", "2026-09-28", { codex })], "codex");
   assertEquals(series.map((s) => s.key), ["input", "cacheRead", "cacheWrite", "output", "reasoning"]);
   assertEquals([rows[0].output, rows[0].reasoning], [30, 20]);
+  assertEquals(tokenRows([week("2026-W40", "2026-09-28", {
+    opencode: tool({ tokens: { input: 1, cacheRead: 2, cacheWrite: 0, output: 50, reasoning: 20 } }),
+  })], "opencode").rows[0].output, 30);
 });
 
-Deno.test("both-tools rows start at the earlier tool's first week and show a missing tool as null", () => {
-  const weeks = [week("2026-W40", "2026-09-28", { codex: tool() }), week("2026-W39", "2026-09-21"), week("2026-W38", "2026-09-14", { claudeCode: null })];
-  assertEquals(bothRows(weeks, inputPerDay), [{ week: "2026-W39", claudeCode: 100, codex: null }, { week: "2026-W40", claudeCode: 100, codex: 100 }]);
+Deno.test("tool rows start at the earliest tool's first week and show missing tools as null", () => {
+  const weeks = [
+    week("2026-W40", "2026-09-28", { codex: tool(), opencode: null }),
+    week("2026-W39", "2026-09-21"),
+    week("2026-W38", "2026-09-14", { claudeCode: null, opencode: tool() }),
+  ];
+  assertEquals(toolRows(weeks, inputPerDay), [
+    { week: "2026-W38", claudeCode: null, codex: null, opencode: 100 },
+    { week: "2026-W39", claudeCode: 100, codex: null, opencode: null },
+    { week: "2026-W40", claudeCode: 100, codex: 100, opencode: null },
+  ]);
 });
 
 Deno.test("an event marks the plotted week that contains it, and nothing when its week is not plotted", () => {
@@ -90,13 +101,17 @@ Deno.test("an event marks the plotted week that contains it, and nothing when it
   assertEquals(eventMarkers(weeks, "claudeCode", events), [{ week: "2026-W40", label: "in W40" }]);
 });
 
-Deno.test("the heatmap puts ISO weekday 7 on Sunday, sums both tools, and skips incomplete weeks", () => {
+Deno.test("the heatmap puts ISO weekday 7 on Sunday, sums every tool, and skips incomplete weeks", () => {
   const ph = (dow: number, hour: number, input: number) => [{ dow, hour, input, output: 0, costUSD: null, models: {}, subagentModels: {} }];
   const grid = heatmap([
     week("2026-W41", "2026-10-05", { status: "incomplete", claudeCode: tool({ perHour: ph(1, 9, 50) }) }),
-    week("2026-W40", "2026-09-28", { claudeCode: tool({ perHour: ph(7, 23, 5) }), codex: tool({ perHour: ph(7, 23, 2) }) }),
+    week("2026-W40", "2026-09-28", {
+      claudeCode: tool({ perHour: ph(7, 23, 5) }),
+      codex: tool({ perHour: ph(7, 23, 2) }),
+      opencode: tool({ perHour: ph(7, 23, 3) }),
+    }),
   ]);
-  assertEquals([grid[6][23], grid[0][9]], [7, 0]);
+  assertEquals([grid[6][23], grid[0][9]], [10, 0]);
 });
 
 Deno.test("fmt rounds up a unit at the edge, money keeps cents only under $10, span counts one week", () => {

@@ -2,7 +2,7 @@ import { aggregateWeek, type Call, context, type ModelStat, type ToolWeek } from
 import { listJsonl } from "./jsonl.ts";
 import { isoWeek, localDate, weekBounds } from "./week.ts";
 
-export type Tool = "claudeCode" | "codex";
+export type Tool = "claudeCode" | "codex" | "opencode";
 
 export type WeeklySnapshot = {
   tool: Tool;
@@ -149,7 +149,7 @@ export function buildSnapshots(o: {
       start: localDate(start),
       complete: start.getTime() >= o.oldest.getTime(),
       scannedAt: o.now.toISOString(),
-      summary: aggregateWeek(calls, start, o.tool === "codex"),
+    summary: aggregateWeek(calls, start, o.tool === "codex" || o.tool === "opencode"),
       ...o.extras?.(week, start, end),
       private: privateDetail(calls, o.skipped),
     };

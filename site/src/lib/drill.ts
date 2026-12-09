@@ -13,8 +13,8 @@ export const days = (w: Week) => DAYS.map((d, i) => {
   return { date, label: `${d} ${date.slice(5)}` };
 });
 
-/** Weeks in the week list, newest first: plotted weeks where either tool has data. Other plotted weeks still open from a URL. */
-export const drillWeeks = (weeks: Week[]) => anyPlotted(weeks).filter((w) => w.claudeCode || w.codex).reverse();
+/** Weeks in the week list, newest first: plotted weeks where any tool has data. Other plotted weeks still open from a URL. */
+export const drillWeeks = (weeks: Week[]) => anyPlotted(weeks).filter((w) => w.claudeCode || w.codex || w.opencode).reverse();
 
 /** The view a query string asks for. An unknown or incomplete week falls back to the overview, a day outside the week to the week, each with a notice; a bad measure falls back to input. */
 export function parseView(search: string, weeks: Week[]): Nav {

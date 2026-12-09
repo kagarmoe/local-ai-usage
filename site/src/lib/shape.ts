@@ -16,8 +16,15 @@ export type ToolWeek = {
   subagentModels: Models;
   rateLimits?: { fiveHourPeakPct: number | null; weeklyPeakPct: number | null };
 };
-export type Week = { week: string; start: string; status: string; claudeCode: ToolWeek | null; codex: ToolWeek | null };
-export type Tool = "claudeCode" | "codex";
+export type Week = {
+  week: string;
+  start: string;
+  status: string;
+  claudeCode: ToolWeek | null;
+  codex: ToolWeek | null;
+  opencode?: ToolWeek | null;
+};
+export type Tool = "claudeCode" | "codex" | "opencode";
 export type Meta = {
   schemaVersion: number;
   generatedAt: string;
@@ -26,6 +33,7 @@ export type Meta = {
     label: string;
     claudeCode: { inputPerDay: number; peakContext: number; subagentOpusShare?: number | null };
     codex: { inputPerDay: number; peakContext: number; weeklyRateLimitPeakPct: number } | null;
+    opencode?: { inputPerDay: number; peakContext: number } | null;
   };
   events: { date: string; label: string }[];
 };
@@ -37,8 +45,8 @@ export type Unit = "tokens" | "calls" | "%" | "$";
 export type Kpi = { tool: string; label: string; unit: Unit; week: string | null; latest: number | null; baseline: number | null; change: number | null; spark: (number | null)[] };
 export type Plotted = { week: string; start: string; data: ToolWeek | null };
 
-export const TOOLS: Tool[] = ["claudeCode", "codex"];
-export const TOOL_NAMES: Record<Tool, string> = { claudeCode: "Claude Code", codex: "Codex" };
+export const TOOLS: Tool[] = ["claudeCode", "codex", "opencode"];
+export const TOOL_NAMES: Record<Tool, string> = { claudeCode: "Claude Code", codex: "Codex", opencode: "OpenCode" };
 export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const MEASURES: Measure[] = ["input", "cost", "calls"];
 export const WHICH: Which[] = ["models", "subagentModels"];
@@ -64,10 +72,10 @@ function from(weeks: Week[], has: (w: Week) => boolean): Week[] {
 
 /** A tool's plotted weeks, oldest first: from its first week with data, incomplete weeks dropped. `data: null` = no data. */
 export const plotted = (weeks: Week[], tool: Tool): Plotted[] =>
-  from(weeks, (w) => !!w[tool]).map((w) => ({ week: w.week, start: w.start, data: w[tool] }));
+  from(weeks, (w) => !!w[tool]).map((w) => ({ week: w.week, start: w.start, data: w[tool] ?? null }));
 
 /** Weeks either tool plots, oldest first. */
-export const anyPlotted = (weeks: Week[]) => from(weeks, (w) => !!(w.claudeCode || w.codex));
+export const anyPlotted = (weeks: Week[]) => from(weeks, (w) => TOOLS.some((tool) => !!w[tool]));
 
 /** One row per plotted week, `{ week, [key]: value }`; null where the tool has no data. */
 export const weekly = (weeks: Week[], tool: Tool, key: string, value: (t: ToolWeek) => number | null): Row[] =>
@@ -92,8 +100,11 @@ export const rateRows = (weeks: Week[]): Row[] =>
   plotted(weeks, "codex").map((r) => ({ week: r.week, fiveHour: r.data?.rateLimits?.fiveHourPeakPct ?? null, weekly: r.data?.rateLimits?.weeklyPeakPct ?? null }));
 
 /** Both tools on one row per week, from the earlier tool's first week with data; null where a tool has none. */
-export const bothRows = (weeks: Week[], value: (t: ToolWeek) => number): Row[] =>
-  anyPlotted(weeks).map((w) => ({ week: w.week, claudeCode: w.claudeCode ? value(w.claudeCode) : null, codex: w.codex ? value(w.codex) : null }));
+export const toolRows = (weeks: Week[], value: (t: ToolWeek) => number): Row[] =>
+  anyPlotted(weeks).map((w) => ({
+    week: w.week,
+    ...Object.fromEntries(TOOLS.map((tool) => [tool, w[tool] ? value(w[tool]!) : null])),
+  }));
 
 /** Events inside a plotted week become a marker on that week; others get none. */
 export function eventMarkers(weeks: Week[], tool: Tool, events: Meta["events"]) {
@@ -109,7 +120,7 @@ export const tokenSeries = (tool: Tool): Series => [
   { key: "input", label: "Input (uncached)" },
   { key: "cacheRead", label: "Cache read" },
   { key: "cacheWrite", label: "Cache write" },
-  ...(tool === "codex"
+  ...(tool === "codex" || tool === "opencode"
     ? [{ key: "output", label: "Output (excl. reasoning)" }, { key: "reasoning", label: "Reasoning" }]
     : [{ key: "output", label: "Output" }]),
 ];
@@ -204,6 +215,11 @@ export function kpis(weeks: Week[], meta: Meta): Record<Tool, Kpi[]> {
       tile("codex", "Peak context", "tokens", (t) => t.context.peak, b.codex?.peakContext ?? null),
       tile("codex", "Cost per week", "$", (t) => t.costUSD, null),
     ],
+    opencode: [
+      tile("opencode", "Input per day", "tokens", inputPerDay, b.opencode?.inputPerDay ?? null),
+      tile("opencode", "Peak context", "tokens", (t) => t.context.peak, b.opencode?.peakContext ?? null),
+      tile("opencode", "Cost per week", "$", (t) => t.costUSD, null),
+    ],
   };
 }
 
@@ -212,7 +228,7 @@ export function heatmap(weeks: Week[]): number[][] {
   const grid = DAYS.map(() => Array<number>(24).fill(0));
   for (const w of weeks) {
     if (w.status === "incomplete") continue;
-    for (const t of [w.claudeCode, w.codex]) for (const h of t?.perHour ?? []) grid[h.dow - 1][h.hour] += h.input;
+    for (const tool of TOOLS) for (const h of w[tool]?.perHour ?? []) grid[h.dow - 1][h.hour] += h.input;
   }
   return grid;
 }

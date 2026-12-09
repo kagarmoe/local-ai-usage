@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceDot, ReferenceL
 import { Section } from "@/components/Section";
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import {
-  allInput, AXIS, bothRows, cell, changeText, CONTEXT_SERIES, contextRows, emptyText, eventMarkers, fmt, inputPerDay, MEASURE_UNIT, money, peakRow,
+  allInput, AXIS, cell, changeText, CONTEXT_SERIES, contextRows, emptyText, eventMarkers, fmt, inputPerDay, MEASURE_UNIT, money, peakRow, toolRows,
   RATE_SERIES, rateRows, span, TOOL_NAMES, TOOLS, topSeries, trendRows,
   type Kpi, type Measure, type Meta, type Row, type Series, type Tool, type Unit, type Week, type Which,
 } from "@/lib/shape";
@@ -18,7 +18,7 @@ const MEASURE_NOUN: Record<Measure, string> = { input: "input", cost: "cost", ca
 const MEASURE_TEXT: Record<Measure, string> = { input: "input tokens", cost: "estimated cost at API list price", calls: "calls" };
 const DASH = [undefined, "6 3", "2 3", "8 3 2 3"];
 const LABEL = { fill: "var(--foreground)", fontSize: 12 };
-const COST: Series = [{ key: "cost", label: "Estimated cost" }];
+const costSeries = (tool: Tool): Series => [{ key: "cost", label: tool === "opencode" ? "Reported cost" : "Estimated cost" }];
 
 const config = (series: Series): ChartConfig =>
   Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: s.color ?? `var(--chart-${i + 1})` }]));
@@ -95,16 +95,19 @@ export function Trend({ weeks, tool, meta, kpi }: { weeks: Week[]; tool: Tool; m
   );
 }
 
-/** Input per day for both tools on one scale, and weekly input stacked by tool. */
-export function BothTools({ weeks }: { weeks: Week[] }) {
-  const perDay = bothRows(weeks, inputPerDay), total = bothRows(weeks, (t) => allInput(t.tokens));
+/** Input per day for all coding tools on one scale, and weekly input stacked by tool. */
+export function AllTools({ weeks }: { weeks: Week[] }) {
+  const perDay = toolRows(weeks, inputPerDay), total = toolRows(weeks, (t) => allInput(t.tokens));
   const series: Series = TOOLS.map((t, i) => ({ key: t, label: TOOL_NAMES[t], color: `var(--chart-${i + 1})` }));
   const yMax = Math.max(0, ...perDay.flatMap((r) => TOOLS.map((t) => Number(r[t] ?? 0))));
-  const last = total.at(-1), cc = Number(last?.claudeCode ?? 0), sum = cc + Number(last?.codex ?? 0);
+  const last = total.at(-1);
+  const amounts = TOOLS.map((t) => ({ tool: t, input: Number(last?.[t] ?? 0) }));
+  const sum = amounts.reduce((n, t) => n + t.input, 0);
+  const leader = amounts.toSorted((a, b) => b.input - a.input)[0];
   return (
     <Section
-      title={last && sum ? `Claude Code had ${Math.round((cc / sum) * 100)}% of combined input in ${last.week}` : "Claude Code and Codex input: no data"}
-      summary={`Input per day for each tool on one scale, and weekly input (cache included) stacked by tool, for ${span(total)}.`}
+      title={last && sum ? `${TOOL_NAMES[leader.tool]} had ${Math.round((leader.input / sum) * 100)}% of combined input in ${last.week}` : "Coding tool input: no data"}
+      summary={`Input per day for each coding tool on one scale, and weekly input (cache included) stacked by tool, for ${span(total)}.`}
       columns={["Week", ...TOOLS.flatMap((t) => [`${TOOL_NAMES[t]} per day`, `${TOOL_NAMES[t]} per week`])]}
       rows={perDay.map((r, i) => [String(r.week), ...TOOLS.flatMap((t) => [cell(r[t]), cell(total[i][t])])])}
     >
@@ -140,15 +143,16 @@ export function TokensCard({ tool, data, x, scope, title, note, onSelect }: {
 
 /** Estimated cost per period at API list price. */
 export function CostCard({ tool, rows, x, scope, onSelect }: { tool: Tool; rows: Row[]; x: X; scope: string; onSelect?: Select }) {
-  const name = TOOL_NAMES[tool], peak = peakRow(rows, COST);
+  const name = TOOL_NAMES[tool], series = costSeries(tool), peak = peakRow(rows, series);
+  const basis = tool === "opencode" ? "reported by OpenCode" : "an estimate at API list price";
   return (
     <Section
-      title={peak ? `${name} cost peaked at ${money(peak.total)} ${AT[x]} ${peak.row[x]} (estimate at API list price)` : `${name} cost: ${emptyText(rows)}`}
-      summary={`Bar chart of ${name} cost per ${x} in US dollars, an estimate at API list price, ${scope}.${!peak && tool === "codex" ? " Codex has no prices yet, so there is no estimate." : ""}`}
-      columns={[X_LABEL[x], "Estimated cost"]}
+      title={peak ? `${name} cost peaked at ${money(peak.total)} ${AT[x]} ${peak.row[x]} (${basis})` : `${name} cost: ${emptyText(rows)}`}
+      summary={`Bar chart of ${name} cost per ${x} in US dollars, ${basis}, ${scope}.${!peak && tool === "codex" ? " Codex has no prices yet, so there is no estimate." : ""}`}
+      columns={[X_LABEL[x], series[0].label]}
       rows={rows.map((r) => [String(r[x]), cell(r.cost, "$")])}
     >
-      {peak ? <Stacked rows={rows} series={COST} x={x} unit="$" onSelect={onSelect} /> : <NoData text={emptyText(rows)} />}
+      {peak ? <Stacked rows={rows} series={series} x={x} unit="$" onSelect={onSelect} /> : <NoData text={emptyText(rows)} />}
     </Section>
   );
 }
