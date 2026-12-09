@@ -209,3 +209,22 @@ export function RateLimits({ weeks }: { weeks: Week[] }) {
     </Section>
   );
 }
+
+/** App chats per week, stacked by app: messages, or tokens estimated from text length. */
+export function AppChatsCard({ data, measure, charsPerToken }: { data: Data; measure: "messages" | "estTokens"; charsPerToken: number }) {
+  const peak = peakRow(data.rows, data.series);
+  const noun = measure === "messages" ? "messages" : "estimated tokens";
+  const first = data.rows[0]?.week, last = data.rows[data.rows.length - 1]?.week;
+  return (
+    <Section
+      title={!peak ? `App chat ${noun}: no data` : `App chats peaked in ${peak.row.week}, ${fmt(peak.total)} ${noun}`}
+      summary={`Stacked bar chart of app chat ${noun} per week by app, ${first} to ${last}.${
+        measure === "estTokens" ? ` Estimated at ${charsPerToken} characters per token, from the text in the data exports.` : ""
+      }`}
+      columns={["Week", ...data.series.map((s) => s.label)]}
+      rows={data.rows.map((r) => [String(r.week), ...data.series.map((s) => cell(r[s.key]))])}
+    >
+      {peak ? <Stacked {...data} x="week" unit={measure === "messages" ? "calls" : "tokens"} /> : <NoData />}
+    </Section>
+  );
+}
