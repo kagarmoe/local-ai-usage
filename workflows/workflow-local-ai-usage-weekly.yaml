@@ -104,13 +104,24 @@ jobs:
           condition:
             type: succeeded
     steps:
+      # A card (notify, from @kagarmoe/discord-notify, loaded through .swamp-sources.yaml), like oikos's alerts.
       - name: post-failed
         task:
           type: model_method
           modelIdOrName: ai-usage-alerts
-          methodName: send
+          methodName: notify
           inputs:
-            content: "❌ local-ai-usage-weekly failed, so the dashboard was not updated. Details (Boudicca): swamp report get @swamp/workflow-summary --workflow local-ai-usage-weekly --server https://boudicca.tail77c8b9.ts.net:9444"
+            kind: local-ai-usage.failed
+            effect: none
+            recovery: retryable
+            workflow: ${{ run.workflowName }}
+            host: Boudicca
+            what: local-ai-usage-weekly failed, so the dashboard was not updated.
+            means: The dashboard still shows the previous data; the next scheduled run tries again.
+            do: Read the run summary; if the same step fails on the next run, fix its cause.
+            details: swamp report get @swamp/workflow-summary --workflow local-ai-usage-weekly --server https://boudicca.tail77c8b9.ts.net:9444
+            runId: ${{ run.id }}
+            cwd: Boudicca ~/local-ai-usage-serve
             username: local-ai-usage
         allowFailure: true
 version: 1
