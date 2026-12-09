@@ -46,3 +46,8 @@ export function localDate(d: Date): string {
 
 /** ISO day of week: 1 = Monday … 7 = Sunday. */
 export const isoDow = (d: Date): number => ((d.getDay() + 6) % 7) + 1;
+
+/** The last `n` completed weeks (not the current one), oldest first, never before the week holding `oldest`. */
+export function recentWeeks(oldest: Date, now: Date, n: number): string[] {
+  return n > 0 ? completedWeeks(oldest, now).slice(-n) : [];
+}

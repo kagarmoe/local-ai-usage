@@ -10,10 +10,9 @@ inputs:
       default: true
       description: Upload the dashboard data to Vercel Blob; false builds and renders without publishing
 trigger:
-  # swamp serve on Boudicca (swamp-serve-local-ai-usage, port 9444) fires this; the scans run on
-  # hippolyta, where the logs are.
-  # Four times a day so a run lands while hippolyta is awake; scans only add missing weeks, and
-  # upload is a no-op when nothing changed.
+  # swamp serve on Boudicca (swamp-serve-local-ai-usage, port 9444) fires this; the scans read the chat
+  # archive there, which holds every machine's logs. Four times a day; scans only add missing weeks or
+  # weeks the archive now holds more of, and upload is a no-op when nothing changed.
   schedule: "17 9,13,17,21 * * *"
 jobs:
   - name: prices
@@ -29,9 +28,8 @@ jobs:
       - job: prices
         condition:
           type: succeeded
-    # On a worker: the logs live only on hippolyta. A worker has no checkout, so prices come in as data.
-    labels:
-      host: hippolyta
+    # On Boudicca: the scans read the chat archive (~/ai-transcripts-archive), which oikos chat-logs fills
+    # nightly from every machine. Prices still come in as data, so no scan writes prices.yaml.
     steps:
       - name: scan-claude-code
         task:
@@ -41,12 +39,40 @@ jobs:
           inputs:
             prices: '${{ data.latest("prices", "prices").attributes }}'
         allowFailure: true
+      # A machine that was asleep at collection time reaches the archive a night or two late: re-scan the
+      # last two weeks, replacing a week only when the archive now holds more calls.
+      - name: rescan-claude-code
+        dependsOn:
+          - step: scan-claude-code
+            condition:
+              type: completed
+        task:
+          type: model_method
+          modelIdOrName: claude-code
+          methodName: rescan
+          inputs:
+            recent: 2
+            prices: '${{ data.latest("prices", "prices").attributes }}'
+        allowFailure: true
       - name: scan-codex
         task:
           type: model_method
           modelIdOrName: codex
           methodName: scanMissing
           inputs:
+            prices: '${{ data.latest("prices", "prices").attributes }}'
+        allowFailure: true
+      - name: rescan-codex
+        dependsOn:
+          - step: scan-codex
+            condition:
+              type: completed
+        task:
+          type: model_method
+          modelIdOrName: codex
+          methodName: rescan
+          inputs:
+            recent: 2
             prices: '${{ data.latest("prices", "prices").attributes }}'
         allowFailure: true
   - name: build

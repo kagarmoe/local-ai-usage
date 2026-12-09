@@ -15,6 +15,8 @@ export type WeeklySnapshot = {
   rateLimits?: { fiveHourPeakPct: number | null; weeklyPeakPct: number | null }; // codex
   /** Set when the week was rebuilt from the published dashboard data, not from logs: `private` is then empty. */
   seeded?: { from: string; generatedAt: string };
+  /** Set when the week was restored from a backup of an earlier datastore (with its private detail). */
+  restored?: { from: string };
   /** Never published. */
   private: {
     skippedLines: number;
@@ -47,6 +49,63 @@ export function logFiles(dir: string): LogFile[] {
     return { path, born, modified };
   });
 }
+
+/**
+ * Directories matching `pattern`, where `*` in a path segment matches any name in that directory: with the
+ * segments `machines`, `*`, `claude`, `*claude-projects`, every machine's projects directories. A pattern
+ * without `*` is returned as is, even if missing, so a missing single directory still reports itself.
+ */
+export function expandDirs(pattern: string): string[] {
+  const abs = expandHome(pattern);
+  if (!abs.includes("*")) return [abs];
+  let dirs = [abs.startsWith("/") ? "" : "."];
+  for (const seg of abs.split("/").filter((x, i) => x || i > 0)) {
+    if (!seg) continue;
+    if (!seg.includes("*")) {
+      dirs = dirs.map((d) => `${d}/${seg}`);
+      continue;
+    }
+    const re = new RegExp(`^${seg.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+    const next: string[] = [];
+    for (const d of dirs) {
+      let entries: Deno.DirEntry[] = [];
+      try {
+        entries = [...Deno.readDirSync(d || "/")];
+      } catch {
+        continue;
+      }
+      for (const e of entries) if (e.isDirectory && re.test(e.name)) next.push(`${d}/${e.name}`);
+    }
+    dirs = next;
+  }
+  return dirs.filter((d) => {
+    try {
+      return Deno.statSync(d).isDirectory;
+    } catch {
+      return false;
+    }
+  }).sort();
+}
+
+/** Log files under every directory the patterns match. Throws when none of them exists. */
+export function logFilesIn(patterns: string[]): { roots: string[]; files: LogFile[] } {
+  const roots = [...new Set(patterns.flatMap(expandDirs))];
+  const files: LogFile[] = [];
+  let found = 0;
+  for (const r of roots) {
+    try {
+      files.push(...logFiles(r));
+      found++;
+    } catch {
+      // a missing directory is reported below if none was found
+    }
+  }
+  if (!found) throw new Error(`Log directory not found: ${patterns.join(", ")}. Run the status method for a setup hint.`);
+  return { roots, files };
+}
+
+/** The directories a model scans: its list of patterns when set, otherwise its single directory. */
+export const scanDirs = (dirs: string[] | undefined, dir: string): string[] => (dirs?.length ? dirs : [dir]);
 
 function privateDetail(calls: Call[], skippedLines: number): WeeklySnapshot["private"] {
   const projects: Record<string, ModelStat> = {};
@@ -99,6 +158,52 @@ export function buildSnapshots(o: {
 export async function storedWeeks(ctx: Ctx): Promise<Set<string>> {
   const rows = await ctx.queryData(`modelName == "${ctx.definition.name}" && specName == "weekly"`);
   return new Set(rows.map((r) => String((r as { name: string }).name).replace(/^weekly-/, "")));
+}
+
+/** The latest snapshot of every week this model has. Runs on the orchestrator (a select projection). */
+export async function storedSnapshots(ctx: Ctx): Promise<Map<string, WeeklySnapshot>> {
+  const rows = await ctx.queryData(`modelName == "${ctx.definition.name}" && specName == "weekly"`, "content");
+  const out = new Map<string, WeeklySnapshot>();
+  for (const r of rows) {
+    const s = (typeof r === "string" ? JSON.parse(r) : r) as WeeklySnapshot;
+    if (s?.week) out.set(s.week, s);
+  }
+  return out;
+}
+
+const callsOf = (s: WeeklySnapshot | undefined) => s?.summary?.calls ?? 0;
+
+/**
+ * Whether a freshly scanned week may replace the stored one: only when it found more calls. Logs get pruned,
+ * so a later scan can see fewer calls than an earlier one did; and an equal count changes nothing, so the
+ * stored week (which may carry restored private detail) stays as it is.
+ */
+export function shouldReplace(stored: WeeklySnapshot | undefined, fresh: WeeklySnapshot): boolean {
+  if (!stored) return callsOf(fresh) > 0;
+  return callsOf(fresh) > callsOf(stored);
+}
+
+/**
+ * Restore weeks from snapshots taken out of an earlier datastore (JSON lines of weekly snapshots), for this
+ * tool only. Replaces a week only when it is missing or was seeded from published data; never a scanned week.
+ */
+export async function restoreFlow(ctx: Ctx, tool: Tool, source: string) {
+  const lines = Deno.readTextFileSync(expandHome(source)).split("\n").filter((l) => l.trim());
+  const stored = await storedSnapshots(ctx);
+  const dataHandles = [];
+  let considered = 0;
+  for (const line of lines) {
+    const s = JSON.parse(line) as WeeklySnapshot;
+    if (s.tool !== tool || !s.week) continue;
+    considered++;
+    const cur = stored.get(s.week);
+    if (cur && !cur.seeded) continue;
+    if (cur && callsOf(s) < callsOf(cur)) continue;
+    const { seeded: _seeded, ...rest } = s;
+    dataHandles.push(await ctx.writeResource("weekly", `weekly-${s.week}`, { ...rest, restored: { from: source } }));
+  }
+  ctx.logger.info("Restored {n} of {total} weeks", { n: dataHandles.length, total: considered });
+  return { dataHandles };
 }
 
 /** One week of the published dashboard data (data/weeks.jsonl): a tool is null when it had no calls. */
@@ -154,19 +259,14 @@ export async function seedFlow(ctx: Ctx, tool: Tool, source: string) {
 /** Shared scan: pick weeks, parse only files written since the earliest one, write a `weekly` resource per week. */
 export async function scanFlow(
   ctx: Ctx,
-  dir: string,
+  dirs: string | string[],
   pickWeeks: (oldest: Date, now: Date) => string[],
-  build: (files: string[], weeks: string[], oldest: Date, now: Date) => WeeklySnapshot[],
+  build: (files: string[], weeks: string[], oldest: Date, now: Date, roots: string[]) => WeeklySnapshot[],
+  guard?: Map<string, WeeklySnapshot>,
 ) {
-  const abs = expandHome(dir);
-  let files: LogFile[];
-  try {
-    files = logFiles(abs);
-  } catch {
-    throw new Error(`Log directory not found: ${abs}. Run the status method for a setup hint.`);
-  }
+  const { roots, files } = logFilesIn(typeof dirs === "string" ? [dirs] : dirs);
   if (!files.length) {
-    ctx.logger.info("No log files in {dir}", { dir: abs });
+    ctx.logger.info("No log files in {dir}", { dir: roots.join(", ") });
     return { dataHandles: [] };
   }
   const now = new Date();
@@ -180,20 +280,29 @@ export async function scanFlow(
   const from = weekBounds(weeks[0]).start;
   const paths = files.filter((f) => f.modified >= from).map((f) => f.path);
   const dataHandles = [];
-  for (const s of build(paths, weeks, oldest, now)) dataHandles.push(await ctx.writeResource("weekly", `weekly-${s.week}`, s));
-  ctx.logger.info("Wrote {n} weekly snapshots", { n: dataHandles.length });
+  let kept = 0;
+  for (const s of build(paths, weeks, oldest, now, roots)) {
+    if (guard && !shouldReplace(guard.get(s.week), s)) {
+      kept++;
+      continue;
+    }
+    dataHandles.push(await ctx.writeResource("weekly", `weekly-${s.week}`, s));
+  }
+  ctx.logger.info("Wrote {n} weekly snapshots{kept}", { n: dataHandles.length, kept: kept ? `, kept ${kept} stored week(s) with more calls` : "" });
   return { dataHandles };
 }
 
 /** Shared status: is the log directory configured, and which models have rates. */
-export async function statusFlow(ctx: Ctx, dir: string, pricedModels: string[]) {
-  const abs = expandHome(dir);
+export async function statusFlow(ctx: Ctx, dirs: string | string[], pricedModels: string[]) {
+  const patterns = typeof dirs === "string" ? [dirs] : dirs;
   let files: LogFile[] = [];
+  let roots: string[] = [];
   try {
-    files = logFiles(abs);
+    ({ roots, files } = logFilesIn(patterns));
   } catch {
     // missing directory: reported as unconfigured below
   }
+  const abs = roots.length ? roots.join(", ") : patterns.map(expandHome).join(", ");
   const data = {
     configured: files.length > 0,
     dir: abs,

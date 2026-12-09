@@ -15,14 +15,20 @@ export type CostState = {
   }>;
 };
 
-/** Parse Claude Code transcripts under `root` (the projects dir). The first path segment names the project (private). */
-export function parseClaude(files: string[], root: string): { calls: Call[]; costStates: CostState[]; skipped: number } {
+/**
+ * Parse Claude Code transcripts under `roots` (projects dirs, e.g. one per machine in the chat archive). The
+ * first path segment below a file's root names the project (private). Calls are keyed by message id, so the
+ * same session archived from two places counts once.
+ */
+export function parseClaude(files: string[], roots: string | string[]): { calls: Call[]; costStates: CostState[]; skipped: number } {
+  const rootList = (typeof roots === "string" ? [roots] : roots).map((r) => r.replace(/\/+$/, "")).sort((a, b) => b.length - a.length);
   const byId = new Map<string, Call>();
   const costs = new Map<string, CostState>();
   let skipped = 0;
   for (const f of files) {
     const { rows, skipped: s } = readJsonl(f);
     skipped += s;
+    const root = rootList.find((r) => f.startsWith(`${r}/`)) ?? rootList[0] ?? "";
     const project = f.slice(root.length + 1).split("/")[0];
     const subFile = f.includes("/subagents/");
     for (const r of rows) {
