@@ -1,0 +1,9 @@
+type: '@swamp/stagecraft/tracker'
+typeVersion: 2026.11.12.1
+id: e3fe9aa9-8f53-44dd-a017-cb0ec0945db0
+name: local-ai-usage-tickets
+version: 1
+tags: {}
+globalArguments:
+  prefix: lau
+methods: {}
