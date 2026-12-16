@@ -122,7 +122,9 @@ Deno.test("a week one tool finished is plotted for that tool only", () => {
   const weeks = [week("2026-W41", "2026-10-05", { status: "incomplete", claudeCode: tool(), codex: tool({ complete: false }) }), week("2026-W40", "2026-09-28", { codex: tool() })];
   assertEquals(trendRows(weeks, "claudeCode").map((r) => r.week), ["2026-W40", "2026-W41"]);
   assertEquals(trendRows(weeks, "codex"), [{ week: "2026-W40", inputPerDay: 100 }, { week: "2026-W41", inputPerDay: null }]);
-  assertEquals(kpis(weeks, meta(null)).claudeCode[0].week, "2026-W41");
+  const k = kpis(weeks, meta(null));
+  // Each tool's tiles use that tool's own latest complete week.
+  assertEquals([k.claudeCode[0].week, k.codex[0].week, k.codex[0].latest], ["2026-W41", "2026-W40", 100]);
 });
 
 Deno.test("a tool with no complete flag counts as incomplete", () => {

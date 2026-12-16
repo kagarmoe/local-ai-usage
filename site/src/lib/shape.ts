@@ -194,11 +194,15 @@ export function opusShare(t: ToolWeek): number | null {
   return all ? Math.round((calls(stats.filter(([id]) => id.includes("opus"))) / all) * 100) : null;
 }
 
-/** KPI tiles per tool: the latest complete week against the baseline, and a sparkline over the tool's plotted weeks. A tool missing that week shows no data. */
+/**
+ * KPI tiles per tool: the tool's latest complete week against the baseline, and a sparkline over its plotted weeks.
+ * A week counts for a tool when the whole week is complete or that tool's own week is; a tool missing from that week shows no data.
+ */
 export function kpis(weeks: Week[], meta: Meta): Record<Tool, Kpi[]> {
-  const w = usableWeeks(weeks)[0], b = meta.baseline;
+  const b = meta.baseline;
+  const latestFor = (tool: Tool) => weeks.find((x) => x.status !== "incomplete" || x[tool]?.complete === true);
   const tile = (tool: Tool, label: string, unit: Unit, value: (t: ToolWeek) => number | null, baseline: number | null): Kpi => {
-    const t = w?.[tool], latest = t ? value(t) : null;
+    const w = latestFor(tool), t = w?.[tool], latest = t ? value(t) : null;
     // Percent tiles change in points; others in percent of the baseline.
     const change = latest === null || baseline === null ? null : unit === "%" ? latest - baseline : baseline ? Math.round(((latest - baseline) / baseline) * 100) : null;
     return { tool: TOOL_NAMES[tool], label, unit, week: w?.week ?? null, latest, baseline, change, spark: plotted(weeks, tool).map((r) => (r.data ? value(r.data) : null)) };
