@@ -5,9 +5,9 @@ Sources:
 - **Review A**: the better-interfaces review and its four-part addendum (Claude, 2026-12-15).
   It covers 15 UI findings, a check that the two tools' data compare like with like, a
   proposal for the lost Claude Code logs, a chart audit and a UI sweep.
-- **Review B**: the modern-web-practices review (Kimi, running on 2026-12-16 00:26 PT). Its
-  output was not available when this plan was written. The reconciliation rules below say how
-  its findings merge in when it lands.
+- **Review B**: the modern-web-practices review, 2026-12-16 overnight. It is in
+  `docs/superpowers/reviews/2026-12-16-modern-web-practices.md`, which includes its own
+  read-only reconciliation table.
 
 Plans go through Capture (`local-ai-usage-capture`). Builds go through the stagecraft factory
 `local-ai-usage-fixes`. Tonight Claude approves, and no ticket is assigned to kagarmoe before
@@ -33,6 +33,7 @@ Plans go through Capture (`local-ai-usage-capture`). Builds go through the stage
 | R1 | Safe UI and accessibility fixes | `site/src` only, no change to data meaning | low | build, PR, no merge |
 | R2 | Per-tool week status | `summary.ts`, `shape.ts`, the scan's completeness; ends the combined status that hides 44K Claude Code calls | medium | build, PR, no merge |
 | R3 | Alert that does not depend on the vault, plus a freshness alarm | the weekly workflow and a notify step | medium | spec only: deploying needs Boudicca serve |
+| R4 | Site hardening from Review B | CI site job, strict TS, security headers, share metadata, Dependabot, data-loading resilience | low | spec; build after R1 and R2 |
 | B0 | Restore the 1Password service-account token file | Boudicca ops | — | **hard blocker**: a raw secret; Kimberly does it after 08:00 |
 
 ### R1: Safe UI and accessibility fixes (Review A numbering)
@@ -73,6 +74,14 @@ Plans go through Capture (`local-ai-usage-capture`). Builds go through the stage
   local fallback, at least a log file.
 - Alarm when any machine's newest archived file is more than 7 days old.
 
+### R4: Site hardening from Review B
+
+Review B findings 1 (the remainder after the factory's verify gate), 2, 4 (headers, but not CSP),
+5 (the client side), 6 and 8. These touch files no other batch covers, so under rule 3 they form
+a new request. Finding 5's Reload action is already covered by R1 AC-06. Finding 3 (bundle
+splitting) stays deferred, as in the 2026-10-10 design. Finding 7 (GTM protocol) and the CSP
+both need a GTM check by Kimberly.
+
 ## Decisions waiting for Kimberly (after 08:00 PT)
 
 - B0: restore the token file. This is a raw secret, so no agent handles it.
@@ -80,5 +89,6 @@ Plans go through Capture (`local-ai-usage-capture`). Builds go through the stage
 - B6 and B7: the `lost` band and the baseline source.
 - Chart audit cuts: from 26 cards down to about 12.
 - Palette contrast (finding 7).
+- GTM: consent, event protocol and CSP (Review B findings 4 and 7).
 - C8 and C9: recovering the lost logs from backups or the Console export. Agents never touch
   the backup drive.
