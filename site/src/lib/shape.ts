@@ -110,7 +110,7 @@ export const tokenSeries = (tool: Tool): Series => [
   { key: "cacheRead", label: "Cache read" },
   { key: "cacheWrite", label: "Cache write" },
   ...(tool === "codex"
-    ? [{ key: "output", label: "Output (excl. reasoning)" }, { key: "reasoning", label: "Reasoning" }]
+    ? [{ key: "output", label: "Output, not counting reasoning" }, { key: "reasoning", label: "Reasoning" }]
     : [{ key: "output", label: "Output" }]),
 ];
 
@@ -239,9 +239,14 @@ export const money = (n: number) => (Math.abs(n) < 9.995 ? `$${n.toFixed(2)}` : 
 /** Axis and tooltip format per unit. */
 export const AXIS: Record<Unit, (v: number) => string> = { tokens: fmt, calls: fmt, "%": (v) => `${v}%`, $: money };
 
-/** A table cell or tile value with its unit ("192M tokens", "$803", "32%"), or "no data". */
+/** "1 call", "0 calls", "1K calls": singular only when the number is exactly 1, whatever the formatted text. */
+const count = (n: number, one: string, many: string) => `${fmt(n)} ${n === 1 ? one : many}`;
+
+/** A table cell or tile value with its unit ("192M tokens", "1 call", "$803", "32%"), or "not recorded". */
 export const cell = (v: unknown, unit: Unit = "tokens") =>
-  typeof v === "number" ? (unit === "tokens" || unit === "calls" ? `${fmt(v)} ${unit}` : AXIS[unit](v)) : v == null ? "no data" : String(v);
+  typeof v === "number"
+    ? unit === "tokens" ? count(v, "token", "tokens") : unit === "calls" ? count(v, "call", "calls") : AXIS[unit](v)
+    : v == null ? "not recorded" : String(v);
 
 /** "1 complete week, 2026-W40" or "3 complete weeks, 2026-W38 to 2026-W40". */
 export const span = (rows: Row[]) =>
@@ -259,8 +264,9 @@ export function sparkPath(values: (number | null)[]): string | null {
   return values.map((v, i) => (v === null ? "" : i > 0 && values[i - 1] !== null ? `L${x(i)},${y(v)}` : `M${x(i)},${y(v)}h0`)).join("");
 }
 
-/** What an empty chart says: "none" when the tool has data but every value is zero, "no data" when the values are missing. */
-export const emptyText = (rows: Row[]) => (rows.some((r) => Object.values(r).some((v) => typeof v === "number")) ? "none" : "no data");
+/** What an empty chart says, naming what is missing: "No input this day" when the tool has data but every value is zero, "No input data recorded this day" when the values are missing. */
+export const emptyText = (rows: Row[], what: string, when: string) =>
+  rows.some((r) => Object.values(r).some((v) => typeof v === "number")) ? `No ${what} ${when}` : `No ${what} data recorded ${when}`;
 
 const total = (r: Row, keys: string[]) => keys.reduce((n, k) => n + (typeof r[k] === "number" ? (r[k] as number) : 0), 0);
 

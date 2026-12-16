@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.19";
 import {
-  bothRows, changeText, emptyText, eventMarkers, fmt, heatmap, inputPerDay, kpis, modelMix, money, parseWeeks, span, sparkPath, tokenRows, trendRows,
+  bothRows, cell, changeText, emptyText, eventMarkers, fmt, heatmap, inputPerDay, kpis, modelMix, money, parseWeeks, span, sparkPath, tokenRows, trendRows,
   type Meta, type ModelStat, type ToolWeek, type Week,
 } from "./shape.ts";
 
@@ -105,9 +105,17 @@ Deno.test("fmt rounds up a unit at the edge, money keeps cents only under $10, s
   assertEquals([span([{ week: "2026-W40" }]), span([{ week: "2026-W39" }, { week: "2026-W40" }])], ["1 complete week, 2026-W40", "2 complete weeks, 2026-W39 to 2026-W40"]);
 });
 
-Deno.test("an empty chart says none when the tool was idle and no data when values are missing", () => {
+Deno.test("an empty chart names what is missing: zero when the tool was idle, no data recorded when values are missing", () => {
   // regression: a day with no subagent calls was titled "no data"
-  assertEquals([emptyText([{ hour: "09:00", m0: 0 }]), emptyText([{ hour: "09:00", date: "2026-09-29", m0: null }])], ["none", "no data"]);
+  assertEquals(
+    [emptyText([{ hour: "09:00", m0: 0 }], "input", "this day"), emptyText([{ hour: "09:00", date: "2026-09-29", m0: null }], "input", "this day")],
+    ["No input this day", "No input data recorded this day"],
+  );
+});
+
+Deno.test("cell counts are singular only for exactly one, decided on the number", () => {
+  assertEquals([cell(0, "calls"), cell(1, "calls"), cell(1000, "calls")], ["0 calls", "1 call", "1K calls"]);
+  assertEquals([cell(0), cell(1), cell(1000)], ["0 tokens", "1 token", "1K tokens"]);
 });
 
 Deno.test("a sparkline draws a week with no neighbours as a dot", () => {

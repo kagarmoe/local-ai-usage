@@ -6,9 +6,14 @@ import { KpiRows } from "@/components/KpiCards";
 import { NavProvider, useGo, useLocationSearch } from "@/components/Nav";
 import { appRows, appTotals, type Apps } from "@/lib/apps";
 import { days, drillWeeks, href, parseView, type Nav } from "@/lib/drill";
+import { formatPacific, isStale } from "@/lib/format";
 import { cacheReadPct, heatmap, kpis, modelMix, parseWeeks, span, tokenRows, TOOL_NAMES, TOOLS, weekly, WHICH, type Measure, type Meta, type Row, type Week } from "@/lib/shape";
 
-type State = { status: "loading" } | { status: "error" } | { status: "ok"; meta: Meta; weeks: Week[]; apps: Apps | null };
+/** After this many days without a change to the usage data, the page says no new usage has been recorded. */
+const STALE_DAYS = 7;
+const TITLE = "AI usage";
+
+type State = { status: "loading" } | { status: "error" } | { status: "ok"; meta: Meta; weeks: Week[]; apps: Apps | null; stale: boolean };
 
 export default function App() {
   const [s, setS] = useState<State>({ status: "loading" });
@@ -21,33 +26,56 @@ export default function App() {
     // data/apps.json is optional: the dashboard works without the app chats series.
     const apps = get("/data/apps.json").then((t) => JSON.parse(t) as Apps, () => null);
     Promise.all([get("/data/meta.json"), get("/data/weeks.jsonl"), apps])
-      .then(([m, w, a]) => setS({ status: "ok", meta: JSON.parse(m), weeks: parseWeeks(w), apps: a }))
+      .then(([m, w, a]) => {
+        const meta: Meta = JSON.parse(m);
+        setS({ status: "ok", meta, weeks: parseWeeks(w), apps: a, stale: isStale(meta.generatedAt, Date.now(), STALE_DAYS) });
+      })
       .catch(() => setS({ status: "error" }));
   }, []);
+  // Loaded views set their own title in Routed.
+  useEffect(() => {
+    if (s.status !== "ok") document.title = s.status === "loading" ? `Loading · ${TITLE}` : `Could not load usage data · ${TITLE}`;
+  }, [s.status]);
+  const nav = s.status === "ok" ? parseView(search, s.weeks) : null;
+  const changed = s.status === "ok" ? formatPacific(s.meta.generatedAt) : null;
+  // One live region for every status message. It is always in the page, so screen readers announce text set into it later.
+  const notices = s.status === "loading" ? ["Loading usage data…"]
+    : s.status === "error" ? ["Could not load usage data. Check your connection, then reload the page."]
+    : [
+      ...(nav?.notice ? [nav.notice] : []),
+      ...(s.stale ? [`No new usage recorded since ${changed} PT.`] : []),
+    ];
   return (
     <NavProvider go={go}>
       <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
-        <header className="space-y-1">
+        <header className="space-y-2">
           <h1 className="text-2xl font-semibold">AI usage: Claude Code and Codex</h1>
           {s.status === "ok" && (
             <p className="text-sm text-muted-foreground">
-              Token use per week against the baseline ({s.meta.baseline.label}). Data as of {new Date(s.meta.generatedAt).toLocaleString()}.
+              Token use per week against the baseline ({s.meta.baseline.label}). Usage data last changed {changed} PT.
             </p>
           )}
+          <div role="status" className="space-y-2">
+            {notices.map((n) => <p key={n} className={s.status === "loading" ? undefined : "rounded-md border px-3 py-2 text-sm"}>{n}</p>)}
+          </div>
+          {s.status === "error" && (
+            <button type="button" onClick={() => location.reload()} className="rounded-md border px-3 py-1 text-sm hover:bg-muted">Reload</button>
+          )}
         </header>
-        {s.status === "loading" && <p role="status">Loading usage data…</p>}
-        {s.status === "error" && <p role="alert">Could not load usage data.</p>}
-        {s.status === "ok" && <Routed meta={s.meta} weeks={s.weeks} apps={s.apps} nav={parseView(search, s.weeks)} />}
+        {s.status === "ok" && nav && <Routed meta={s.meta} weeks={s.weeks} apps={s.apps} nav={nav} />}
       </main>
     </NavProvider>
   );
 }
 
-function Routed({ meta, weeks, apps, nav: { view, by, notice } }: { meta: Meta; weeks: Week[]; apps: Apps | null; nav: Nav }) {
+function Routed({ meta, weeks, apps, nav: { view, by } }: { meta: Meta; weeks: Week[]; apps: Apps | null; nav: Nav }) {
   const heading = useRef<HTMLHeadingElement>(null), shown = useRef<string | null>(null);
   const week = view.level === "overview" ? null : view.week.week;
   const day = view.level === "day" ? days(view.week).find((d) => d.date === view.day) ?? null : null;
-  const key = `${week}/${day?.date}`;
+  const key = `${week}/${day?.date}`, title = day ? `${day.label}, ${week}` : week ?? "All weeks";
+  useEffect(() => {
+    document.title = `${title} · ${TITLE}`;
+  }, [title]);
   // After navigating to another view, move focus to its heading. Not on first load, and not when only the measure changes.
   useEffect(() => {
     if (shown.current !== null && shown.current !== key) heading.current?.focus();
@@ -61,8 +89,7 @@ function Routed({ meta, weeks, apps, nav: { view, by, notice } }: { meta: Meta; 
   return (
     <>
       {crumbs.length > 0 && <Breadcrumb items={crumbs} />}
-      <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold focus:outline-none">{day ? `${day.label}, ${week}` : week ?? "All weeks"}</h2>
-      {notice && <p role="status" className="rounded-md border px-3 py-2 text-sm">{notice}</p>}
+      <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold focus:outline-none">{title}</h2>
       {view.level === "overview" && <Overview meta={meta} weeks={weeks} by={by} />}
       {view.level === "overview" && <AppChats apps={apps} />}
       {view.level === "week" && <WeekView weeks={weeks} w={view.week} by={by} />}

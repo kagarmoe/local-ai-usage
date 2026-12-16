@@ -47,7 +47,7 @@ Deno.test("hour rows take only that weekday's hours and fill the rest with zero"
 Deno.test("a tool without prices has no cost data, even in an idle hour", () => {
   // regression: Codex's idle hours made its cost-by-model chart say "none"
   const w = week("2026-W40", "2026-09-28", { codex: tool({ costUSD: null, models: { "gpt-5.5": { calls: 1, input: 5, output: 1, costUSD: null } } }) });
-  assertEquals(emptyText(hourMix([w], w, "2026-09-29", "codex", "cost", "models").rows), "no data");
+  assertEquals(emptyText(hourMix([w], w, "2026-09-29", "codex", "cost", "models").rows, "cost", "this day"), "No cost data recorded this day");
 });
 
 Deno.test("the week list leaves out weeks where neither tool has data", () => {

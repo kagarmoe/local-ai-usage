@@ -7,13 +7,14 @@ const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
 export function Heatmap({ grid, scope }: { grid: number[][]; scope: string }) {
   const max = Math.max(...grid.flat());
   const peak = grid.flatMap((r, d) => r.map((v, h) => ({ v, d, h }))).reduce((a, b) => (b.v > a.v ? b : a));
+  const title = max ? `Busiest hour: ${DAYS[peak.d]} ${HOURS[peak.h]}:00` : "No input recorded by weekday and hour";
   return (
     <Section
-      title={max ? `Busiest hour: ${DAYS[peak.d]} ${HOURS[peak.h]}:00` : "Input by weekday and hour: no data"}
+      title={title}
       summary={`Input tokens by weekday and hour (Pacific time), Claude Code and Codex combined, ${scope}. Stronger color means more input.`}
     >
-      <div className="overflow-x-auto">
-        <table className="border-separate border-spacing-0.5 text-[10px] tabular-nums">
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${title} data`}>
+        <table className="border-separate border-spacing-0.5 text-xs tabular-nums">
           <caption className="sr-only">Input tokens by weekday and hour</caption>
           <thead>
             <tr>
