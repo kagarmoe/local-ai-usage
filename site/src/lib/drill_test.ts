@@ -6,7 +6,9 @@ const tool = (o: Partial<ToolWeek> = {}): ToolWeek => ({
   complete: true, tokens: { input: 0, cacheRead: 700, cacheWrite: 0, output: 10 }, costUSD: 5, perDay: [], perHour: [],
   context: { avgLongSession: 0, p95: 0, peak: 0 }, models: {}, subagentModels: {}, ...o,
 });
-const week = (w: string, start: string, o: Partial<Week> = {}): Week => ({ week: w, start, status: "complete", claudeCode: tool(), codex: null, ...o });
+// An incomplete week's tools are incomplete too, as the pipeline derives the week's status from theirs.
+const week = (w: string, start: string, o: Partial<Week> = {}): Week =>
+  ({ week: w, start, status: "complete", claudeCode: tool(o.status === "incomplete" ? { complete: false } : {}), codex: null, ...o });
 // An incomplete week starts before the oldest log, so it is the oldest week.
 const weeks = [week("2026-W40", "2026-09-28"), week("2026-W39", "2026-09-21"), week("2026-W38", "2026-09-14", { status: "incomplete" })];
 
@@ -54,4 +56,12 @@ Deno.test("the week list leaves out weeks where neither tool has data", () => {
   // regression: half the real week links opened pages that said only "no data"
   const ws = [week("2026-W40", "2026-09-28"), week("2026-W39", "2026-09-21", { claudeCode: null }), week("2026-W38", "2026-09-14")];
   assertEquals(drillWeeks(ws).map((w) => w.week), ["2026-W40", "2026-W38"]);
+});
+
+Deno.test("a week one tool finished opens with no notice and is in the week list", () => {
+  const ws = [week("2026-W41", "2026-10-05", { status: "incomplete", claudeCode: tool(), codex: tool({ complete: false }) }), ...weeks];
+  const nav = parseView("?week=2026-W41", ws);
+  assertEquals([nav.view.level, nav.notice], ["week", null]);
+  if (nav.view.level === "week") assertEquals(nav.view.week.codex, null);
+  assertEquals(drillWeeks(ws)[0].week, "2026-W41");
 });

@@ -9,7 +9,9 @@ const tool = (o: Partial<ToolWeek> = {}): ToolWeek => ({
   complete: true, tokens: { input: 0, cacheRead: 700, cacheWrite: 0, output: 10 }, costUSD: null, perDay: [], perHour: [],
   context: { avgLongSession: 0, p95: 0, peak: 1000 }, models: {}, subagentModels: {}, ...o,
 });
-const week = (w: string, start: string, o: Partial<Week> = {}): Week => ({ week: w, start, status: "complete", claudeCode: tool(), codex: null, ...o });
+// An incomplete week's tools are incomplete too, as the pipeline derives the week's status from theirs.
+const week = (w: string, start: string, o: Partial<Week> = {}): Week =>
+  ({ week: w, start, status: "complete", claudeCode: tool(o.status === "incomplete" ? { complete: false } : {}), codex: null, ...o });
 const meta = (codex: Meta["baseline"]["codex"] = null): Meta => ({
   schemaVersion: 1, generatedAt: "", costBasis: "", events: [],
   baseline: { label: "b", claudeCode: { inputPerDay: 200, peakContext: 2000, subagentOpusShare: 0.5 }, codex },
@@ -52,7 +54,7 @@ Deno.test("a model keeps its palette key across main thread, subagents and measu
 
 Deno.test("KPIs compare the latest complete week with the baseline, with a sparkline over plotted weeks", () => {
   const busy = tool({ tokens: { input: 0, cacheRead: 7000, cacheWrite: 0, output: 0 } });
-  const weeks = [week("2026-W41", "2026-10-05", { status: "incomplete", claudeCode: busy }), week("2026-W40", "2026-09-28"), week("2026-W39", "2026-09-21", { claudeCode: busy })];
+  const weeks = [week("2026-W41", "2026-10-05", { status: "incomplete", claudeCode: { ...busy, complete: false } }), week("2026-W40", "2026-09-28"), week("2026-W39", "2026-09-21", { claudeCode: busy })];
   assertEquals(kpis(weeks, meta()).claudeCode[0], {
     tool: "Claude Code", label: "Input per day", unit: "tokens", week: "2026-W40", latest: 100, baseline: 200, change: -50, spark: [1000, 100],
   });
@@ -93,7 +95,7 @@ Deno.test("an event marks the plotted week that contains it, and nothing when it
 Deno.test("the heatmap puts ISO weekday 7 on Sunday, sums both tools, and skips incomplete weeks", () => {
   const ph = (dow: number, hour: number, input: number) => [{ dow, hour, input, output: 0, costUSD: null, models: {}, subagentModels: {} }];
   const grid = heatmap([
-    week("2026-W41", "2026-10-05", { status: "incomplete", claudeCode: tool({ perHour: ph(1, 9, 50) }) }),
+    week("2026-W41", "2026-10-05", { status: "incomplete", claudeCode: tool({ complete: false, perHour: ph(1, 9, 50) }) }),
     week("2026-W40", "2026-09-28", { claudeCode: tool({ perHour: ph(7, 23, 5) }), codex: tool({ perHour: ph(7, 23, 2) }) }),
   ]);
   assertEquals([grid[6][23], grid[0][9]], [7, 0]);
@@ -113,4 +115,18 @@ Deno.test("an empty chart says none when the tool was idle and no data when valu
 Deno.test("a sparkline draws a week with no neighbours as a dot", () => {
   // regression: Codex's latest week sat between gaps and was not drawn
   assertEquals(sparkPath([2, null, 4, 6, null, 8]), "M0.0,24.0h0M40.0,16.0h0L60.0,8.0M100.0,0.0h0");
+});
+
+Deno.test("a week one tool finished is plotted for that tool only", () => {
+  // Codex is still incomplete in W41, so the week's combined status is incomplete; Claude Code's own week is complete.
+  const weeks = [week("2026-W41", "2026-10-05", { status: "incomplete", claudeCode: tool(), codex: tool({ complete: false }) }), week("2026-W40", "2026-09-28", { codex: tool() })];
+  assertEquals(trendRows(weeks, "claudeCode").map((r) => r.week), ["2026-W40", "2026-W41"]);
+  assertEquals(trendRows(weeks, "codex"), [{ week: "2026-W40", inputPerDay: 100 }, { week: "2026-W41", inputPerDay: null }]);
+  assertEquals(kpis(weeks, meta(null)).claudeCode[0].week, "2026-W41");
+});
+
+Deno.test("a tool with no complete flag counts as incomplete", () => {
+  const legacy = { ...tool(), complete: undefined } as unknown as ToolWeek;
+  const weeks = [week("2026-W41", "2026-10-05", { status: "incomplete", claudeCode: legacy }), week("2026-W40", "2026-09-28")];
+  assertEquals(trendRows(weeks, "claudeCode").map((r) => r.week), ["2026-W40"]);
 });

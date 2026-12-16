@@ -55,9 +55,22 @@ export const inputPerDay = (t: ToolWeek) => Math.round(allInput(t.tokens) / 7);
 
 export const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
-/** Complete weeks, oldest first, from the first one where `has` holds. */
+/**
+ * The week as plotted: whole when its status is complete. Otherwise only the tools whose own week is
+ * complete (a missing flag counts as incomplete), or null when none is. One tool's gap never hides the other's data.
+ */
+export function usable(w: Week): Week | null {
+  if (w.status !== "incomplete") return w;
+  const keep = (t: ToolWeek | null) => (t?.complete === true ? t : null);
+  const claudeCode = keep(w.claudeCode), codex = keep(w.codex);
+  return claudeCode || codex ? { ...w, claudeCode, codex } : null;
+}
+
+const usableWeeks = (weeks: Week[]) => weeks.map(usable).filter((w): w is Week => w !== null);
+
+/** Usable weeks, oldest first, from the first one where `has` holds. */
 function from(weeks: Week[], has: (w: Week) => boolean): Week[] {
-  const rows = [...weeks].reverse().filter((w) => w.status !== "incomplete");
+  const rows = usableWeeks([...weeks].reverse());
   const first = rows.findIndex(has);
   return first < 0 ? [] : rows.slice(first);
 }
@@ -183,7 +196,7 @@ export function opusShare(t: ToolWeek): number | null {
 
 /** KPI tiles per tool: the latest complete week against the baseline, and a sparkline over the tool's plotted weeks. A tool missing that week shows no data. */
 export function kpis(weeks: Week[], meta: Meta): Record<Tool, Kpi[]> {
-  const w = weeks.find((w) => w.status !== "incomplete"), b = meta.baseline;
+  const w = usableWeeks(weeks)[0], b = meta.baseline;
   const tile = (tool: Tool, label: string, unit: Unit, value: (t: ToolWeek) => number | null, baseline: number | null): Kpi => {
     const t = w?.[tool], latest = t ? value(t) : null;
     // Percent tiles change in points; others in percent of the baseline.
@@ -210,8 +223,7 @@ export function kpis(weeks: Week[], meta: Meta): Record<Tool, Kpi[]> {
 /** 7 × 24 input by weekday (ISO dow 1 = Monday, first row) and hour, summed over both tools and all complete weeks. */
 export function heatmap(weeks: Week[]): number[][] {
   const grid = DAYS.map(() => Array<number>(24).fill(0));
-  for (const w of weeks) {
-    if (w.status === "incomplete") continue;
+  for (const w of usableWeeks(weeks)) {
     for (const t of [w.claudeCode, w.codex]) for (const h of t?.perHour ?? []) grid[h.dow - 1][h.hour] += h.input;
   }
   return grid;
