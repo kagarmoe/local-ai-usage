@@ -142,6 +142,38 @@ jobs:
           inputs:
             files: '${{ data.latest("dashboard-data", "data").attributes.files }}'
             hash: '${{ data.latest("dashboard-data", "data").attributes.hash }}'
+  # Runs on its own (no dependsOn), so a stale archive is caught even when scan, build or dashboard fail. It never
+  # fails the run: errors become alarm entries, and a stale archive also leaves a stale-<run id> failure record.
+  - name: freshness
+    steps:
+      - name: check-archive
+        task:
+          type: model_method
+          modelIdOrName: archive-health
+          methodName: freshness
+          inputs:
+            workflow: ${{ run.workflowName }}
+            runId: ${{ run.id }}
+        allowFailure: true
+  # A record of the failure that needs no vault, so it survives what broke notify-failed in December 2026 (its
+  # webhook comes from the vault). Independent of notify-failed.
+  - name: record-failed
+    description: An earlier job failed, so dashboard did not succeed
+    dependsOn:
+      - job: dashboard
+        condition:
+          type: not
+          condition:
+            type: succeeded
+    steps:
+      - name: record
+        task:
+          type: model_method
+          modelIdOrName: archive-health
+          methodName: recordFailure
+          inputs:
+            workflow: ${{ run.workflowName }}
+            runId: ${{ run.id }}
   # Failures only (it runs four times a day); a Discord outage must not fail the run.
   - name: notify-failed
     description: An earlier job failed, so dashboard did not succeed
