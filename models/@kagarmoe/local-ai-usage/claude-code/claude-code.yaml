@@ -10,5 +10,4 @@ tags: {}
 globalArguments:
   projectsDirs:
     - ~/ai-transcripts-archive/machines/*/claude/*claude-projects
-    - ~/ai-transcripts-archive/machines/hippolyta/ai-transcripts-archive/raw/claude_code
 methods: {}
