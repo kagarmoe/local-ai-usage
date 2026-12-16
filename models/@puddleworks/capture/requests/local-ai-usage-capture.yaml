@@ -1,0 +1,17 @@
+type: '@puddleworks/capture/requests'
+typeVersion: 2026.12.14.1
+id: 21914e65-10a3-40ae-b44e-9a471d7105dc
+name: local-ai-usage-capture
+version: 1
+tags: {}
+globalArguments:
+  appUrl: 'http://127.0.0.1:3002'
+  defaultAs: claude@agents.invalid
+  searchRegistry: false
+  newSpecKind: app
+  search: search
+  standInAgent: ''
+  standInTurnMinutes: 25
+  builderAgentAs: ''
+  requesterAgentAs: ''
+methods: {}
