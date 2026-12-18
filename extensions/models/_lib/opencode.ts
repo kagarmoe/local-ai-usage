@@ -1,7 +1,16 @@
 // OpenCode usage from its SQLite database (the copy oikos chat-logs archives per machine), read-only.
 import { DatabaseSync } from "node:sqlite";
-import { aggregateWeek, type Call, type DayStat } from "./aggregate.ts";
-import { buildSnapshots, expandDirs, expandHome, type RawTokens, type ReconcileDay, type WeeklySnapshot } from "./scan.ts";
+import { aggregateWeek, type Call } from "./aggregate.ts";
+import {
+  buildSnapshots,
+  expandDirs,
+  expandHome,
+  type HostDay,
+  type ModelTokens,
+  type RawTokens,
+  type ReconcileDay,
+  type WeeklySnapshot,
+} from "./scan.ts";
 import { localDate, weekBounds } from "./week.ts";
 
 export type OpenCodeDb = { host: string; path: string };
@@ -46,7 +55,14 @@ export function findDbs(patterns: string[]): OpenCodeDb[] {
       }
     }
   }
-  return [...out.values()].sort((a, b) => a.host.localeCompare(b.host) || a.path.localeCompare(b.path));
+  const sorted = [...out.values()].sort((a, b) => a.host.localeCompare(b.host) || a.path.localeCompare(b.path));
+  // Two databases on one host keep separate keys (host, host#2, ...), so neither overwrites the other's days.
+  const seen = new Map<string, number>();
+  return sorted.map((db) => {
+    const n = (seen.get(db.host) ?? 0) + 1;
+    seen.set(db.host, n);
+    return n === 1 ? db : { ...db, host: `${db.host}#${n}` };
+  });
 }
 
 /**
@@ -85,10 +101,10 @@ function modelKey(d: MessageData, sessionModel: unknown): { provider: string; ke
 
 export type HostCall = Call & { host: string };
 
-/** Calls in [from, to) from every database. Rows of skipped providers are counted, not returned. */
-export function readCalls(dbs: OpenCodeDb[], from: Date, to: Date, skipProviders: string[]): { calls: HostCall[]; skippedProviderRows: number } {
+/** Calls in [from, to) from every database. Rows of skipped providers are not returned; their times are, for per-week counts. */
+export function readCalls(dbs: OpenCodeDb[], from: Date, to: Date, skipProviders: string[]): { calls: HostCall[]; skippedAt: Date[] } {
   const calls: HostCall[] = [];
-  let skippedProviderRows = 0;
+  const skippedAt: Date[] = [];
   for (const db of dbs) {
     const conn = openReadOnly(db.path);
     try {
@@ -98,7 +114,7 @@ export function readCalls(dbs: OpenCodeDb[], from: Date, to: Date, skipProviders
         if (!d || !t || FIELDS.every((f) => t[f] === 0)) continue;
         const { provider, key } = modelKey(d, r.model);
         if (skipProviders.includes(provider)) {
-          skippedProviderRows++;
+          skippedAt.push(new Date(Number(r.time_created)));
           continue;
         }
         calls.push({
@@ -120,7 +136,7 @@ export function readCalls(dbs: OpenCodeDb[], from: Date, to: Date, skipProviders
       conn.close();
     }
   }
-  return { calls, skippedProviderRows };
+  return { calls, skippedAt };
 }
 
 /**
@@ -153,8 +169,9 @@ export function reconcile(db: OpenCodeDb, from: Date, to: Date, o: Pick<OpenCode
       let within = true;
       for (const f of FIELDS) {
         leftover[f] = d.sessionTokens[f] - d.rowTokens[f];
-        pct[f] = d.sessionTokens[f] ? Math.round((leftover[f] / d.sessionTokens[f]) * 10_000) / 100 : 0;
-        if (d.sessionTokens[f] >= o.toleranceFloor && Math.abs(pct[f]) > o.tolerancePct) within = false;
+        const exact = d.sessionTokens[f] ? (leftover[f] / d.sessionTokens[f]) * 100 : 0;
+        pct[f] = Math.round(exact * 100) / 100; // reported to two decimals; the check uses the exact value
+        if (d.sessionTokens[f] >= o.toleranceFloor && Math.abs(exact) > o.tolerancePct) within = false;
       }
       return { date, ...d, leftover, pct, withinTolerance: within };
     });
@@ -178,6 +195,21 @@ export function oldestMessage(dbs: OpenCodeDb[]): Date | null {
   return min === null ? null : new Date(min);
 }
 
+/** Per host and day: each model's full token fields (the shared DayStat model mix folds cache into input). */
+function tokensByModel(calls: Call[]): Record<string, ModelTokens> {
+  const out: Record<string, ModelTokens> = {};
+  for (const c of calls) {
+    const m = (out[c.model] ??= { calls: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 });
+    m.calls++;
+    m.input += c.input;
+    m.cacheRead += c.cacheRead;
+    m.cacheWrite += c.cacheWrite;
+    m.output += c.output;
+    m.reasoning += c.reasoning;
+  }
+  return out;
+}
+
 export function sessionCount(db: OpenCodeDb): number {
   const conn = openReadOnly(db.path);
   try {
@@ -193,7 +225,7 @@ export function scanOpenCode(dbs: OpenCodeDb[], weeks: string[], now: Date, o: O
   const sorted = [...weeks].sort();
   const from = weekBounds(sorted[0]).start;
   const to = weekBounds(sorted[sorted.length - 1]).end;
-  const { calls, skippedProviderRows } = readCalls(dbs, from, to, o.skipProviders);
+  const { calls, skippedAt } = readCalls(dbs, from, to, o.skipProviders);
   const recon = new Map(dbs.map((db) => [db.host, reconcile(db, from, to, o)]));
   const first = oldest ?? oldestMessage(dbs) ?? from;
   return buildSnapshots({
@@ -206,16 +238,20 @@ export function scanOpenCode(dbs: OpenCodeDb[], weeks: string[], now: Date, o: O
     ratioFlag: o.ratioFlag,
     extras: (_week, start, end) => {
       const inWeek = calls.filter((c) => c.ts >= start && c.ts < end);
-      const hosts: Record<string, { perDay: DayStat[] }> = {};
+      const hosts: Record<string, { perDay: HostDay[] }> = {};
       for (const db of dbs) {
         const hc = inWeek.filter((c) => c.host === db.host);
         const w = aggregateWeek(hc, start, true, o.ratioFlag);
-        if (w) hosts[db.host] = { perDay: w.perDay };
+        if (!w) continue;
+        hosts[db.host] = {
+          perDay: w.perDay.map((d) => ({ ...d, tokensByModel: tokensByModel(hc.filter((c) => localDate(c.ts) === d.date)) })),
+        };
       }
       const startDay = localDate(start);
       const endDay = localDate(end);
       const reconcileWeek: Record<string, ReconcileDay[]> = {};
       for (const [host, days] of recon) reconcileWeek[host] = days.filter((d) => d.date >= startDay && d.date < endDay);
+      const skippedProviderRows = skippedAt.filter((t) => t >= start && t < end).length;
       return { hosts, reconcile: reconcileWeek, skippedProviderRows };
     },
   });

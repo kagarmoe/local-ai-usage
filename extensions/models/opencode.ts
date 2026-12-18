@@ -105,7 +105,7 @@ export const model = {
         const data = {
           configured: dbs.length > 0,
           dir,
-          dbs: dbs.map((db) => ({ host: db.host, path: db.path, sessions: sessionCount(db) })),
+          dbs: dbs.map((db) => ({ host: db.host, path: db.path, sessions: sessionCount(db), oldest: oldestMessage([db])?.toISOString() ?? null })),
           oldest: oldest ? oldest.toISOString() : null,
           hint: dbs.length ? null : `No OpenCode database matches ${dir}. Set dbPaths to the archived opencode.db files.`,
         };

@@ -67,10 +67,42 @@ Deno.test("opencode: claude-agent rows are skipped from totals and counted, but 
   const [w] = scanOpenCode([{ host: "boudicca", path: db }], [W51], NOW, OPTS);
   assertEquals(w.skippedProviderRows, 1);
   assertEquals(day(w, "2026-12-16").tokens.input, 100_000);
+  const tbm = w.hosts!.boudicca.perDay.find((d) => d.date === "2026-12-16")!.tokensByModel;
+  assertEquals(tbm["opencode-go/m"], { calls: 1, input: 100_000, cacheRead: 100_000, cacheWrite: 0, output: 100_000, reasoning: 0 });
   const r = w.reconcile!.boudicca.find((x) => x.date === "2026-12-16")!;
   assertEquals(r.rowTokens.input, 150_000);
   assertEquals(r.leftover.input, 0);
   assert(r.withinTolerance);
+});
+
+Deno.test("opencode: a multi-week scan counts skipped rows per week, not the scan total", async () => {
+  const root = await Deno.makeTempDir();
+  const db = await fixtureDb(root, "boudicca", [
+    { id: "a", at: "2026-12-09T10:00:00-08:00" },
+    { id: "b", at: "2026-12-16T10:00:00-08:00" },
+  ], [
+    { session: "a", at: "2026-12-09T10:01:00-08:00", provider: "claude-agent", tok: { output: 1 } },
+    { session: "a", at: "2026-12-09T10:02:00-08:00", provider: "claude-agent", tok: { output: 1 } },
+    { session: "a", at: "2026-12-09T10:03:00-08:00", provider: "opencode-go", tok: { output: 1 } },
+    { session: "b", at: "2026-12-16T10:01:00-08:00", provider: "claude-agent", tok: { output: 1 } },
+    { session: "b", at: "2026-12-16T10:02:00-08:00", provider: "opencode-go", tok: { output: 1 } },
+  ]);
+  const snaps = scanOpenCode([{ host: "boudicca", path: db }], ["2026-W50", W51], NOW, OPTS);
+  assertEquals(snaps.map((s) => [s.week, s.skippedProviderRows]), [["2026-W50", 2], [W51, 1]]);
+});
+
+Deno.test("opencode: the tolerance check uses the exact percentage; two databases on one host keep separate keys", async () => {
+  const root = await Deno.makeTempDir();
+  const db = await fixtureDb(root, "boudicca", [{ id: "s", at: "2026-12-17T09:00:00-08:00", extra: { input: 5_004 } }], [
+    { session: "s", at: "2026-12-17T09:01:00-08:00", provider: "opencode-go", tok: { input: 94_996 } },
+  ]);
+  const [w] = scanOpenCode([{ host: "boudicca", path: db }], [W51], NOW, OPTS);
+  const r = w.reconcile!.boudicca.find((x) => x.date === "2026-12-17")!;
+  assertEquals([r.pct.input, r.withinTolerance], [5, false]); // 5.004% reported as 5, still over 5%
+  const other = await fixtureDb(`${root}/second`, "boudicca", [], []);
+  const dbs = findDbs([`${root}/machines/*/opencode/opencode-db/opencode.db`, `${root}/second/machines/*/opencode/opencode-db/opencode.db`]);
+  assertEquals(dbs.map((d) => d.host), ["boudicca", "boudicca#2"]);
+  assertEquals(dbs[1].path, other);
 });
 
 Deno.test("opencode: child sessions are subagent calls; the day boundary is local midnight", async () => {

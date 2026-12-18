@@ -6,6 +6,10 @@ export type Tool = "claudeCode" | "codex" | "opencode";
 
 /** Token fields OpenCode keeps per session (session_v2) and per message. */
 export type RawTokens = { input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number };
+/** One model's token fields for a day (DayStat's model mix keeps only calls, context input, output and cost). */
+export type ModelTokens = { calls: number; input: number; cacheRead: number; cacheWrite: number; output: number; reasoning: number };
+/** An OpenCode host's day: the shared DayStat plus every field per model. */
+export type HostDay = DayStat & { tokensByModel: Record<string, ModelTokens> };
 /**
  * One local day of OpenCode sessions (those created that day): their message rows against their session totals.
  * `leftover` is session minus rows, with no model label; it is never added to perDay.
@@ -29,7 +33,7 @@ export type WeeklySnapshot = {
   summary: ToolWeek | null;
   costCheck?: { sessions: number; deltaPct: number }; // claudeCode
   rateLimits?: { fiveHourPeakPct: number | null; weeklyPeakPct: number | null }; // codex
-  hosts?: Record<string, { perDay: DayStat[] }>; // opencode: per-host days
+  hosts?: Record<string, { perDay: HostDay[] }>; // opencode: per-host days
   reconcile?: Record<string, ReconcileDay[]>; // opencode: per host
   skippedProviderRows?: number; // opencode: rows left out by skipProviders
   /** Set when the week was rebuilt from the published dashboard data, not from logs: `private` is then empty. */
