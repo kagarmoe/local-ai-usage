@@ -1,4 +1,5 @@
 import { z } from "npm:zod@4.3.6";
+import { DEFAULT_RATIO_FLAG } from "./_lib/aggregate.ts";
 import { calibrate, costCheck } from "./_lib/calibrate.ts";
 import { parseClaude } from "./_lib/claude.ts";
 import { loadPrices, type Prices, PricesSchema, priceCall, type Rate, RateSchema, savePrices } from "./_lib/prices.ts";
@@ -37,7 +38,7 @@ function build(ctx: Ctx, given: Prices | undefined, added: Record<string, Rate>)
     }
     for (const c of calls) c.costUSD = priceCall(rates, c);
     return buildSnapshots({
-      tool: "claudeCode", weeks, calls, oldest, now, skipped,
+      tool: "claudeCode", weeks, calls, oldest, now, skipped, ratioFlag: ctx.globalArgs.ratioFlag,
       extras: (_week, start, end) => ({
         costCheck: costCheck(costStates.filter((s) => s.startTime >= start.getTime() && s.startTime < end.getTime()), rates),
       }),
@@ -63,18 +64,24 @@ async function scanAndCalibrate(
 
 export const model = {
   type: "@kagarmoe/local-ai-usage/claude-code",
-  version: "2026.10.09.1",
+  version: "2026.12.18.1",
   globalArguments: z.object({
     projectsDir: z.string().default("~/.claude/projects"),
     projectsDirs: z.array(z.string()).optional().describe(
       "Several projects dirs to scan instead of projectsDir; a * in a path segment matches any name (one per machine in the chat archive)",
     ),
     pricesFile: z.string().default("prices.yaml"),
+    ratioFlag: z.number().min(0).default(DEFAULT_RATIO_FLAG).describe("Flag a per-day cache-read/output ratio above this"),
   }),
   upgrades: [
     {
       toVersion: "2026.10.09.1",
       description: "Initial baseline schema for claude-code globalArguments",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
+      description: "Adds optional ratioFlag (default 50); existing definitions need no change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -1,8 +1,24 @@
-import { aggregateWeek, type Call, context, type ModelStat, type ToolWeek } from "./aggregate.ts";
+import { aggregateWeek, type Call, context, type DayStat, type ModelStat, type ToolWeek } from "./aggregate.ts";
 import { listJsonl } from "./jsonl.ts";
 import { isoWeek, localDate, weekBounds } from "./week.ts";
 
-export type Tool = "claudeCode" | "codex";
+export type Tool = "claudeCode" | "codex" | "opencode";
+
+/** Token fields OpenCode keeps per session (session_v2) and per message. */
+export type RawTokens = { input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number };
+/**
+ * One local day of OpenCode sessions (those created that day): their message rows against their session totals.
+ * `leftover` is session minus rows, with no model label; it is never added to perDay.
+ */
+export type ReconcileDay = {
+  date: string;
+  sessions: number;
+  sessionTokens: RawTokens;
+  rowTokens: RawTokens;
+  leftover: RawTokens;
+  pct: RawTokens;
+  withinTolerance: boolean;
+};
 
 export type WeeklySnapshot = {
   tool: Tool;
@@ -13,6 +29,9 @@ export type WeeklySnapshot = {
   summary: ToolWeek | null;
   costCheck?: { sessions: number; deltaPct: number }; // claudeCode
   rateLimits?: { fiveHourPeakPct: number | null; weeklyPeakPct: number | null }; // codex
+  hosts?: Record<string, { perDay: DayStat[] }>; // opencode: per-host days
+  reconcile?: Record<string, ReconcileDay[]>; // opencode: per host
+  skippedProviderRows?: number; // opencode: rows left out by skipProviders
   /** Set when the week was rebuilt from the published dashboard data, not from logs: `private` is then empty. */
   seeded?: { from: string; generatedAt: string };
   /** Set when the week was restored from a backup of an earlier datastore (with its private detail). */
@@ -136,7 +155,12 @@ export function buildSnapshots(o: {
   oldest: Date;
   now: Date;
   skipped: number;
-  extras?: (week: string, start: Date, end: Date) => Partial<Pick<WeeklySnapshot, "costCheck" | "rateLimits">>;
+  extras?: (
+    week: string,
+    start: Date,
+    end: Date,
+  ) => Partial<Pick<WeeklySnapshot, "costCheck" | "rateLimits" | "hosts" | "reconcile" | "skippedProviderRows">>;
+  ratioFlag?: number;
 }): WeeklySnapshot[] {
   const byWeek = new Map<string, Call[]>(o.weeks.map((w) => [w, []]));
   for (const c of o.calls) byWeek.get(isoWeek(c.ts))?.push(c);
@@ -149,7 +173,8 @@ export function buildSnapshots(o: {
       start: localDate(start),
       complete: start.getTime() >= o.oldest.getTime(),
       scannedAt: o.now.toISOString(),
-      summary: aggregateWeek(calls, start, o.tool === "codex"),
+      // Claude Code logs report no reasoning tokens; Codex and OpenCode do (inside output).
+      summary: aggregateWeek(calls, start, o.tool !== "claudeCode", o.ratioFlag),
       ...o.extras?.(week, start, end),
       private: privateDetail(calls, o.skipped),
     };

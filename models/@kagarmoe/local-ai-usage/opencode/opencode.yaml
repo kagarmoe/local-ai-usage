@@ -1,0 +1,13 @@
+type: '@kagarmoe/local-ai-usage/opencode'
+typeVersion: 2026.12.18.1
+id: 3d6c1f0e-5b7a-4f2e-9c41-8a0d2e6b7f13
+name: opencode
+version: 1
+tags: {}
+# Reads the chat archive on Boudicca (oikos chat-logs copies each machine's
+# OpenCode database nightly), not one machine's live database, as claude-code
+# does for Claude Code logs. Defaults: every machines/*/opencode/opencode-db/
+# opencode.db, claude-agent rows skipped (Claude Code's logs count them),
+# +/-5% tolerance above a 10,000-token floor, ratio flag above 50x.
+globalArguments: {}
+methods: {}

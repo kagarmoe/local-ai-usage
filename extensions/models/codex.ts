@@ -1,4 +1,5 @@
 import { z } from "npm:zod@4.3.6";
+import { DEFAULT_RATIO_FLAG } from "./_lib/aggregate.ts";
 import { parseCodex } from "./_lib/codex.ts";
 import { codexRate, loadPrices, type Prices, PricesSchema, priceCodexCall } from "./_lib/prices.ts";
 import { repriceSnapshot } from "./_lib/reprice.ts";
@@ -36,7 +37,7 @@ function build(ctx: Ctx, given: Prices | undefined) {
     const { calls, rates, skipped } = parseCodex([...byName.values()]);
     for (const c of calls) c.costUSD = priceCodexCall(prices, c);
     return buildSnapshots({
-      tool: "codex", weeks, calls, oldest, now, skipped,
+      tool: "codex", weeks, calls, oldest, now, skipped, ratioFlag: ctx.globalArgs.ratioFlag,
       extras: (_week, start, end) => {
         const inWeek = rates.filter((r) => r.ts >= start && r.ts < end);
         return { rateLimits: { fiveHourPeakPct: peak(inWeek.map((r) => r.fiveHour)), weeklyPeakPct: peak(inWeek.map((r) => r.weekly)) } };
@@ -49,18 +50,24 @@ const dirs = (ctx: Ctx) => scanDirs(ctx.globalArgs.sessionsDirs, ctx.globalArgs.
 
 export const model = {
   type: "@kagarmoe/local-ai-usage/codex",
-  version: "2026.10.09.1",
+  version: "2026.12.18.1",
   globalArguments: z.object({
     sessionsDir: z.string().default("~/.codex/sessions"),
     sessionsDirs: z.array(z.string()).optional().describe(
       "Several sessions dirs to scan instead of sessionsDir; a * in a path segment matches any name (one per machine in the chat archive)",
     ),
     pricesFile: z.string().default("prices.yaml"),
+    ratioFlag: z.number().min(0).default(DEFAULT_RATIO_FLAG).describe("Flag a per-day cache-read/output ratio above this"),
   }),
   upgrades: [
     {
       toVersion: "2026.10.09.1",
       description: "Initial baseline schema for codex globalArguments",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
+      description: "Adds optional ratioFlag (default 50); existing definitions need no change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

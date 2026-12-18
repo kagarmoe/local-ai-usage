@@ -11,14 +11,20 @@ export type Call = {
   cacheRead: number;
   cacheWrite: number;
   output: number;
-  reasoning: number; // part of output (Codex only); never added to it
+  reasoning: number; // part of output (Codex and OpenCode); never added to it
   costUSD: number | null;
 };
 
 export type ModelStat = { calls: number; input: number; output: number; costUSD: number | null };
 export type Tokens = { input: number; cacheRead: number; cacheWrite: number; output: number; reasoning?: number };
 type Mixes = { models: Record<string, ModelStat>; subagentModels: Record<string, ModelStat> };
-export type DayStat = { date: string; sessions: number; calls: number; tokens: Tokens; costUSD: number | null } & Mixes;
+/** Cache-read per output token; null when there was no output. `flagged` when above the scanner's ratioFlag. */
+export type RatioStat = { cacheRead: number; output: number; ratio: number | null; flagged: boolean };
+export type Ratios = { all: RatioStat; models: Record<string, RatioStat>; subagentModels: Record<string, RatioStat> };
+/** `ratios` is absent on weeks stored before ratios existed (and on seeded weeks). */
+export type DayStat = { date: string; sessions: number; calls: number; tokens: Tokens; costUSD: number | null; ratios?: Ratios } & Mixes;
+
+export const DEFAULT_RATIO_FLAG = 50;
 export type HourStat = { dow: number; hour: number; input: number; output: number; costUSD: number | null } & Mixes;
 export type ToolWeek = {
   sessions: number;
@@ -66,6 +72,17 @@ function totals(calls: Call[], withReasoning: boolean): { tokens: Tokens; costUS
   return { tokens, costUSD };
 }
 
+function ratios(calls: Call[], flag: number): Ratios {
+  const stat = (cs: Call[]): RatioStat => {
+    const cacheRead = cs.reduce((n, c) => n + c.cacheRead, 0);
+    const output = cs.reduce((n, c) => n + c.output, 0);
+    const ratio = output > 0 ? cacheRead / output : null;
+    return { cacheRead, output, ratio, flagged: ratio !== null && ratio > flag };
+  };
+  const byModel = (cs: Call[]) => Object.fromEntries([...groupBy(cs, (c) => c.model)].map(([m, mc]) => [m, stat(mc)]));
+  return { all: stat(calls), models: byModel(calls.filter((c) => c.main)), subagentModels: byModel(calls.filter((c) => !c.main)) };
+}
+
 const sessionCount = (calls: Call[]) => new Set(calls.filter((c) => c.main).map((c) => c.session)).size;
 
 function groupBy(calls: Call[], key: (c: Call) => string): Map<string, Call[]> {
@@ -78,8 +95,11 @@ function groupBy(calls: Call[], key: (c: Call) => string): Map<string, Call[]> {
   return m;
 }
 
-/** Aggregate one week's calls. `start` is the week's local Monday. Returns null for no calls ("no data", not zeros). */
-export function aggregateWeek(calls: Call[], start: Date, withReasoning: boolean): ToolWeek | null {
+/**
+ * Aggregate one week's calls. `start` is the week's local Monday. Returns null for no calls ("no data", not zeros).
+ * Each day carries cache-read/output ratios, flagged above `ratioFlag`.
+ */
+export function aggregateWeek(calls: Call[], start: Date, withReasoning: boolean, ratioFlag = DEFAULT_RATIO_FLAG): ToolWeek | null {
   if (calls.length === 0) return null;
   const sorted = [...calls].sort((a, b) => a.ts.getTime() - b.ts.getTime());
 
@@ -89,7 +109,14 @@ export function aggregateWeek(calls: Call[], start: Date, withReasoning: boolean
     d.setDate(d.getDate() + i);
     const date = localDate(d);
     const day = sorted.filter((c) => localDate(c.ts) === date);
-    perDay.push({ date, sessions: sessionCount(day), calls: day.length, ...totals(day, withReasoning), ...mix(day) });
+    perDay.push({
+      date,
+      sessions: sessionCount(day),
+      calls: day.length,
+      ...totals(day, withReasoning),
+      ...mix(day),
+      ratios: ratios(day, ratioFlag),
+    });
   }
 
   // Sparse: only hours with calls.
