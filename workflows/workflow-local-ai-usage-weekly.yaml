@@ -89,6 +89,27 @@ jobs:
           inputs:
             prices: '${{ data.latest("prices", "prices").attributes }}'
         allowFailure: true
+      # OpenCode from the archived opencode.db copies: weekly snapshots with per-host days and the
+      # session-total tolerance check. Not in the summary or dashboard yet (oikos-12).
+      - name: scan-opencode
+        task:
+          type: model_method
+          modelIdOrName: opencode
+          methodName: scanMissing
+          inputs: {}
+        allowFailure: true
+      - name: rescan-opencode
+        dependsOn:
+          - step: scan-opencode
+            condition:
+              type: completed
+        task:
+          type: model_method
+          modelIdOrName: opencode
+          methodName: rescan
+          inputs:
+            recent: 2
+        allowFailure: true
       # App chats from the monthly data exports (estimated tokens), published as data/apps.json.
       - name: scan-app-chats
         task:
