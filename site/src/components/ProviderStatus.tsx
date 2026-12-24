@@ -1,4 +1,4 @@
-import { allInput, fmt, type ProviderStatusEntry } from "@/lib/shape";
+import { allInput, fmt, type ProviderStatusEntry, type ToolShareSummary } from "@/lib/shape";
 
 const BADGE: Record<ProviderStatusEntry["status"], string> = {
   live: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
@@ -6,7 +6,15 @@ const BADGE: Record<ProviderStatusEntry["status"], string> = {
   disabled: "border-muted-foreground/30 bg-muted text-muted-foreground",
 };
 
-export function ProviderStatus({ entries }: { entries?: ProviderStatusEntry[] }) {
+export function ProviderStatus({
+  entries,
+  toolShare,
+  reconciliation,
+}: {
+  entries?: ProviderStatusEntry[];
+  toolShare?: ToolShareSummary;
+  reconciliation?: { timezone: string; dayBoundary: string };
+}) {
   if (!entries || entries.length === 0) {
     return (
       <section aria-labelledby="provider-status" className="space-y-2">
@@ -55,6 +63,24 @@ export function ProviderStatus({ entries }: { entries?: ProviderStatusEntry[] })
           </article>
         ))}
       </div>
+      {toolShare && (
+        <div className="rounded-lg border p-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium">Swamp-method vs raw-shell share</span>
+            <span className="font-mono">
+              {toolShare.status === "live" && toolShare.swampSharePct !== null
+                ? `${toolShare.swampSharePct}% swamp (${toolShare.swampMethodCalls} / ${toolShare.denominator}; raw-shell ${toolShare.rawShellCalls})`
+                : `unavailable (${toolShare.reason ?? "no data"})`}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Denominator: {toolShare.definition}</p>
+        </div>
+      )}
+      {reconciliation && (
+        <p className="text-xs text-muted-foreground">
+          Daily buckets use {reconciliation.dayBoundary} in {reconciliation.timezone}.
+        </p>
+      )}
     </section>
   );
 }

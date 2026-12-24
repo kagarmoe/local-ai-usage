@@ -1,6 +1,7 @@
 import { z } from "npm:zod@4.3.6";
 import type { ProviderStatusEntry } from "./provider_status.ts";
 import type { Tool, WeeklySnapshot } from "./scan.ts";
+import type { ToolShareSummary } from "./tool_share.ts";
 
 export type Event = { date: string; label: string };
 
@@ -82,6 +83,7 @@ export function buildSummary(
   events: Event[],
   apps?: PublicApps | null,
   providerStatus?: ProviderStatusEntry[],
+  toolShare?: ToolShareSummary,
 ) {
   const get = (week: string, tool: Tool) => snaps.find((s) => s.week === week && s.tool === tool);
   const weeks = [...new Set(snaps.filter((s) => s.tool === "claudeCode" || s.tool === "codex").map((s) => s.week))].sort().reverse(); // newest first; publish names its commit after weeks[0]
@@ -104,6 +106,11 @@ export function buildSummary(
     }),
     ...(apps ? { apps } : {}),
     ...(providerStatus ? { providerStatus } : {}),
+    ...(toolShare ? { toolShare } : {}),
+    reconciliation: {
+      timezone: "America/Los_Angeles",
+      dayBoundary: "localDate()",
+    },
   };
 }
 

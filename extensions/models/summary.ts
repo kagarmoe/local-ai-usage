@@ -3,6 +3,7 @@ import { z } from "npm:zod@4.3.6";
 import { collectProviderStatus } from "./_lib/provider_status.ts";
 import type { Ctx, WeeklySnapshot } from "./_lib/scan.ts";
 import { buildSummary, publicApps, renderMarkdown } from "./_lib/summary.ts";
+import { collectToolShare } from "./_lib/tool_share.ts";
 
 // events.yaml is hand-edited: validate it at the boundary.
 const Events = z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), label: z.string().min(1) }));
@@ -45,7 +46,13 @@ export const model = {
         const events = Events.parse(parse(Deno.readTextFileSync(`${ctx.repoDir}/${ctx.globalArgs.eventsFile}`)) ?? []);
         const appRows = await ctx.queryData(`modelName == "${ctx.globalArgs.apps}" && specName == "apps"`, "content");
         const apps = appRows.length ? (typeof appRows[0] === "string" ? JSON.parse(appRows[0]) : appRows[0]) : null;
-        const pub = buildSummary(snaps, events, publicApps(apps), collectProviderStatus(snaps, undefined, args.opencodeLimits));
+        const pub = buildSummary(
+          snaps,
+          events,
+          publicApps(apps),
+          collectProviderStatus(snaps, undefined, args.opencodeLimits),
+          collectToolShare(),
+        );
         ctx.logger.info("Built {weeks} weeks", { weeks: pub.weeks.length });
         return { dataHandles: [await ctx.writeResource("summary", "summary", { public: pub, markdown: renderMarkdown(snaps) })] };
       },
