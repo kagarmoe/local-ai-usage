@@ -34,7 +34,7 @@ Deno.test("puts each file with the pulled token in env, never argv, then deletes
     assertFalse(argv.includes("vercel_blob_rw_stub"));
     assertFalse(argv.includes("--add-random-suffix")); // regression: the flag is on/off, so "false" turns it on
   }
-  assertStringIncludes(puts[1], "--pathname data/weeks.jsonl --access public --allow-overwrite --cache-control-max-age 3600 --content-type application/x-ndjson");
+  assertStringIncludes(puts[1], "--pathname data/weeks.jsonl --access public --allow-overwrite --cache-control-max-age 0 --content-type application/x-ndjson");
   assertThrows(() => Deno.statSync(lines[0].split(" ")[1]), Deno.errors.NotFound);
 });
 
