@@ -54,15 +54,16 @@ export const model = {
             opencodeLimits = typeof last === "string" ? JSON.parse(last) : last;
           }
         }
+        const providerStatus = collectProviderStatus(snaps, undefined, opencodeLimits);
         const pub = buildSummary(
           snaps,
           events,
           publicApps(apps),
-          collectProviderStatus(snaps, undefined, opencodeLimits),
+          providerStatus,
           collectToolShare(),
         );
         ctx.logger.info("Built {weeks} weeks", { weeks: pub.weeks.length });
-        return { dataHandles: [await ctx.writeResource("summary", "summary", { public: pub, markdown: renderMarkdown(snaps) })] };
+        return { dataHandles: [await ctx.writeResource("summary", "summary", { public: pub, markdown: renderMarkdown(snaps, providerStatus) })] };
       },
     },
   },
