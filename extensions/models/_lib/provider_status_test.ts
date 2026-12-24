@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
-import { aggregateAgyLines, buildProviderStatus, parseClaudeRateLimits } from "./provider_status.ts";
+import { aggregateAgyLines, buildProviderStatus, parseClaudeRateLimits, parseOpenCodeGoLimits } from "./provider_status.ts";
 import { buildSnapshots } from "./scan.ts";
 import { call } from "./test_util.ts";
 
@@ -55,4 +55,28 @@ Deno.test("buildProviderStatus emits explicit live, unavailable, and disabled st
   assertEquals(byId["ollama"].status, "unavailable");
   assertEquals(byId["muse"].status, "unavailable");
   assertEquals(byId["grok"].status, "disabled");
+});
+
+Deno.test("parseOpenCodeGoLimits parses both opencode-go-usage and experimental API shapes", () => {
+  const fromApi = parseOpenCodeGoLimits({
+    data: {
+      go: {
+        rolling: { percent: 16, limited: false, resetsAt: 1798097617000 },
+        weekly: { percent: 6, limited: false, resetsAt: 1798416000000 },
+        monthly: { percent: 56, limited: false, resetsAt: 1799027716000 },
+      },
+      budgets: [],
+    },
+  });
+  assertEquals(fromApi.map((w) => [w.name, w.usedPercent]), [["Rolling", 16], ["Weekly", 6], ["Monthly", 56]]);
+  const fromBehavior = parseOpenCodeGoLimits({
+    rolling: { status: "ok", percent: 2, resetsAt: "2026-12-24T07:33:37.000Z" },
+    weekly: { status: "ok", percent: 0, resetsAt: "2026-12-28T00:00:00.000Z" },
+    monthly: { status: "ok", percent: 54, resetsAt: "2027-01-04T01:55:16.000Z" },
+  });
+  assertEquals(fromBehavior.map((w) => [w.name, w.usedPercent]), [["Rolling", 2], ["Weekly", 0], ["Monthly", 54]]);
+  const status = buildProviderStatus({ snaps: [], opencodeLimits: { data: { go: { rolling: { percent: 16 }, weekly: { percent: 6 }, monthly: { percent: 56 } } } } });
+  const oc = status.find((s) => s.id === "opencode")!;
+  assertEquals(oc.status, "live");
+  assertEquals(oc.windows?.length, 3);
 });
