@@ -347,7 +347,8 @@ export function collectProviderStatus(
   const ollamaLines = ollamaUsageText ? ollamaUsageText.split("\n") : [];
   let ocLimits = opencodeLimits;
   if (ocLimits === undefined && home) {
-    const ocText = readOptionalText(`${home}/.local/share/opencode/go-limits.json`);
+    const ocText = readOptionalText(`${home}/.local/share/opencode/go-limits.json`) ??
+      readOptionalText(`${home}/.local/share/opencode/go-usage.json`);
     if (ocText) {
       try {
         ocLimits = JSON.parse(ocText);

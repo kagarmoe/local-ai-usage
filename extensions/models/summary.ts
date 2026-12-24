@@ -46,11 +46,19 @@ export const model = {
         const events = Events.parse(parse(Deno.readTextFileSync(`${ctx.repoDir}/${ctx.globalArgs.eventsFile}`)) ?? []);
         const appRows = await ctx.queryData(`modelName == "${ctx.globalArgs.apps}" && specName == "apps"`, "content");
         const apps = appRows.length ? (typeof appRows[0] === "string" ? JSON.parse(appRows[0]) : appRows[0]) : null;
+        let opencodeLimits = args.opencodeLimits;
+        if (opencodeLimits === undefined) {
+          const goRows = await ctx.queryData(`modelName == "opencode-go-usage"`, "content");
+          if (goRows.length) {
+            const last = goRows[goRows.length - 1];
+            opencodeLimits = typeof last === "string" ? JSON.parse(last) : last;
+          }
+        }
         const pub = buildSummary(
           snaps,
           events,
           publicApps(apps),
-          collectProviderStatus(snaps, undefined, args.opencodeLimits),
+          collectProviderStatus(snaps, undefined, opencodeLimits),
           collectToolShare(),
         );
         ctx.logger.info("Built {weeks} weeks", { weeks: pub.weeks.length });
