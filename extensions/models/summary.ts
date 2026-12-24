@@ -1,5 +1,6 @@
 import { parse } from "jsr:@std/yaml@1.3.0";
 import { z } from "npm:zod@4.3.6";
+import { collectProviderStatus } from "./_lib/provider_status.ts";
 import type { Ctx, WeeklySnapshot } from "./_lib/scan.ts";
 import { buildSummary, publicApps, renderMarkdown } from "./_lib/summary.ts";
 
@@ -10,7 +11,7 @@ export const model = {
   type: "@kagarmoe/local-ai-usage/summary",
   version: "2026.10.17.1",
   globalArguments: z.object({
-    sources: z.array(z.string()).default(["claude-code", "codex"]),
+    sources: z.array(z.string()).default(["claude-code", "codex", "opencode"]),
     apps: z.string().default("app-chats").describe("app-chats behavior whose latest apps resource is published as data/apps.json"),
     eventsFile: z.string().default("events.yaml"),
   }),
@@ -42,7 +43,7 @@ export const model = {
         const events = Events.parse(parse(Deno.readTextFileSync(`${ctx.repoDir}/${ctx.globalArgs.eventsFile}`)) ?? []);
         const appRows = await ctx.queryData(`modelName == "${ctx.globalArgs.apps}" && specName == "apps"`, "content");
         const apps = appRows.length ? (typeof appRows[0] === "string" ? JSON.parse(appRows[0]) : appRows[0]) : null;
-        const pub = buildSummary(snaps, events, publicApps(apps));
+        const pub = buildSummary(snaps, events, publicApps(apps), collectProviderStatus(snaps));
         ctx.logger.info("Built {weeks} weeks", { weeks: pub.weeks.length });
         return { dataHandles: [await ctx.writeResource("summary", "summary", { public: pub, markdown: renderMarkdown(snaps) })] };
       },

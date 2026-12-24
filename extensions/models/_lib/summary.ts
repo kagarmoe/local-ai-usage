@@ -1,4 +1,5 @@
 import { z } from "npm:zod@4.3.6";
+import type { ProviderStatusEntry } from "./provider_status.ts";
 import type { Tool, WeeklySnapshot } from "./scan.ts";
 
 export type Event = { date: string; label: string };
@@ -76,9 +77,14 @@ const publicTool = (s: WeeklySnapshot | undefined) =>
   s?.summary ? PublicTool.parse({ ...s.summary, complete: s.complete, costCheck: s.costCheck, rateLimits: s.rateLimits }) : null;
 
 /** The public contract. Reads only `summary`, `costCheck`, and `rateLimits` from snapshots; `private` never leaves. */
-export function buildSummary(snaps: WeeklySnapshot[], events: Event[], apps?: PublicApps | null) {
+export function buildSummary(
+  snaps: WeeklySnapshot[],
+  events: Event[],
+  apps?: PublicApps | null,
+  providerStatus?: ProviderStatusEntry[],
+) {
   const get = (week: string, tool: Tool) => snaps.find((s) => s.week === week && s.tool === tool);
-  const weeks = [...new Set(snaps.map((s) => s.week))].sort().reverse(); // newest first; publish names its commit after weeks[0]
+  const weeks = [...new Set(snaps.filter((s) => s.tool === "claudeCode" || s.tool === "codex").map((s) => s.week))].sort().reverse(); // newest first; publish names its commit after weeks[0]
   return {
     schemaVersion: 1,
     // From snapshot times, not the clock: a run with no new snapshot writes an identical file.
@@ -96,7 +102,8 @@ export function buildSummary(snaps: WeeklySnapshot[], events: Event[], apps?: Pu
         codex: publicTool(cx),
       };
     }),
-    ...(apps ? { apps } : {})
+    ...(apps ? { apps } : {}),
+    ...(providerStatus ? { providerStatus } : {}),
   };
 }
 

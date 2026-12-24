@@ -18,6 +18,17 @@ export type ToolWeek = {
 };
 export type Week = { week: string; start: string; status: string; claudeCode: ToolWeek | null; codex: ToolWeek | null };
 export type Tool = "claudeCode" | "codex";
+export type ProviderStatusEntry = {
+  id: string;
+  label: string;
+  status: "live" | "unavailable" | "disabled";
+  summary: string;
+  reason?: string;
+  readingAt?: string | null;
+  windows?: { name: string; usedPercent: number; resetsAt: string | null }[];
+  calls?: number;
+  tokens?: Tokens;
+};
 export type Meta = {
   schemaVersion: number;
   generatedAt: string;
@@ -28,6 +39,7 @@ export type Meta = {
     codex: { inputPerDay: number; peakContext: number; weeklyRateLimitPeakPct: number } | null;
   };
   events: { date: string; label: string }[];
+  providerStatus?: ProviderStatusEntry[];
 };
 export type Row = Record<string, string | number | null>;
 export type Series = { key: string; label: string; color?: string }[];
