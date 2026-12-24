@@ -80,3 +80,31 @@ Deno.test("parseOpenCodeGoLimits parses both opencode-go-usage and experimental 
   assertEquals(oc.status, "live");
   assertEquals(oc.windows?.length, 3);
 });
+
+Deno.test("oikos-18: buildProviderStatus attaches Claude Code weekly daily totals alongside quota windows", () => {
+  const claudeSnap = buildSnapshots({
+    tool: "claudeCode",
+    weeks: ["2026-W51"],
+    oldest: new Date(2026, 11, 14),
+    now: new Date("2026-12-21T00:00:00Z"),
+    skipped: 0,
+    calls: [
+      call("2026-12-16T10:00:00-08:00", { model: "claude-opus-4-7", input: 300, cacheRead: 1200, cacheWrite: 100, output: 80 }),
+      call("2026-12-17T11:00:00-08:00", { model: "claude-opus-4-7", input: 200, cacheRead: 800, cacheWrite: 50, output: 40 }),
+    ],
+  });
+  const entries = buildProviderStatus({
+    snaps: claudeSnap,
+    claudeRateLimitsText: JSON.stringify({
+      savedAt: "2026-12-24T03:31:55Z",
+      rate_limits: { five_hour: { used_percentage: 12, resets_at: 1798097400 }, seven_day: { used_percentage: 4, resets_at: 1798657200 } },
+    }),
+  });
+  const cc = entries.find((e) => e.id === "claude-code")!;
+  assertEquals(cc.status, "live");
+  assertEquals(cc.windows?.map((w) => [w.name, w.usedPercent]), [["5-hour", 12], ["Weekly", 4]]);
+  assertEquals(cc.calls, 2);
+  assertEquals(cc.tokens, { input: 500, cacheRead: 2000, cacheWrite: 150, output: 120 });
+  const daySumInput = claudeSnap[0].summary!.perDay.reduce((sum, d) => sum + d.tokens.input, 0);
+  assertEquals(daySumInput, cc.tokens!.input);
+});
