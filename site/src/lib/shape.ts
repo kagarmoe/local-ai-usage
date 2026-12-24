@@ -18,6 +18,15 @@ export type ToolWeek = {
 };
 export type Week = { week: string; start: string; status: string; claudeCode: ToolWeek | null; codex: ToolWeek | null };
 export type Tool = "claudeCode" | "codex";
+export type ProviderSeatStatus = {
+  seat: string;
+  status: "live" | "unavailable";
+  calls?: number;
+  tokens?: Tokens;
+  windows?: { name: string; usedPercent: number; resetsAt: string | null }[];
+  readingAt?: string | null;
+  reason?: string;
+};
 export type ProviderStatusEntry = {
   id: string;
   label: string;
@@ -28,6 +37,7 @@ export type ProviderStatusEntry = {
   windows?: { name: string; usedPercent: number; resetsAt: string | null }[];
   calls?: number;
   tokens?: Tokens;
+  seats?: ProviderSeatStatus[];
 };
 export type ToolShareSummary = {
   status: "live" | "unavailable";
