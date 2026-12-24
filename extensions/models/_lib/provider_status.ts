@@ -222,6 +222,8 @@ export function buildProviderStatus(opts: {
   ollamaPs?: unknown;
 }): ProviderStatusEntry[] {
   const claudeQuota = parseClaudeRateLimits(opts.claudeRateLimitsText ?? null);
+  const claudeSnaps = opts.snaps.filter((s) => s.tool === "claudeCode" && s.summary).sort((a, b) => b.week.localeCompare(a.week));
+  const latestClaude = claudeSnaps[0];
   const opencodeSnaps = opts.snaps.filter((s) => s.tool === "opencode" && s.summary).sort((a, b) => b.week.localeCompare(a.week));
   const latestOc = opencodeSnaps[0];
   const ocWindows = parseOpenCodeGoLimits(opts.opencodeLimits);
@@ -234,13 +236,26 @@ export function buildProviderStatus(opts: {
     {
       id: "claude-code",
       label: "Claude Code",
-      status: claudeQuota.status,
+      status: claudeQuota.status === "live" || Boolean(latestClaude?.summary) ? "live" : "unavailable",
       summary: claudeQuota.status === "live"
         ? "Quota windows live from statusLine rate-limits; daily totals in charts above."
+        : latestClaude?.summary
+        ? `Weekly totals live (${latestClaude.week}); live quota windows unavailable.`
         : "Daily token totals in charts above; live quota windows unavailable.",
       ...(claudeQuota.reason ? { reason: claudeQuota.reason } : {}),
       readingAt: claudeQuota.readingAt,
       windows: claudeQuota.windows,
+      ...(latestClaude?.summary
+        ? {
+          calls: latestClaude.summary.calls,
+          tokens: {
+            input: latestClaude.summary.tokens.input,
+            cacheRead: latestClaude.summary.tokens.cacheRead,
+            cacheWrite: latestClaude.summary.tokens.cacheWrite,
+            output: latestClaude.summary.tokens.output,
+          },
+        }
+        : {}),
     },
     {
       id: "codex",
