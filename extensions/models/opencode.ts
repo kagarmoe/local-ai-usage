@@ -1,6 +1,8 @@
 import { z } from "npm:zod@4.3.6";
 import { DEFAULT_RATIO_FLAG } from "./_lib/aggregate.ts";
 import { findDbs, oldestMessage, type OpenCodeDb, type OpenCodeOptions, scanOpenCode, sessionCount } from "./_lib/opencode.ts";
+import { loadPrices } from "./_lib/prices.ts";
+import { repriceSnapshot } from "./_lib/reprice.ts";
 import { type Ctx, shouldReplace, storedSnapshots, storedWeeks, type WeeklySnapshot } from "./_lib/scan.ts";
 import { completedWeeks, recentWeeks } from "./_lib/week.ts";
 
@@ -29,9 +31,18 @@ async function scanWeeks(ctx: Ctx, pick: (oldest: Date, now: Date) => string[], 
     ctx.logger.info("No missing weeks");
     return { dataHandles: [] };
   }
+  const pricesPath = ctx.globalArgs.pricesFile as string | undefined;
+  const prices = pricesPath ? loadPrices(`${ctx.repoDir}/${pricesPath}`) : null;
+  const rate = prices
+    ? (model: string, date: string) => {
+      const month = date.slice(0, 7);
+      return prices.claude[model] ?? prices.codex[model] ?? prices.codexByMonth?.[month]?.[model] ?? null;
+    }
+    : null;
   const dataHandles = [];
   let kept = 0;
-  for (const s of scanOpenCode(dbs, weeks, now, optsOf(ctx), oldest)) {
+  for (const rawSnap of scanOpenCode(dbs, weeks, now, optsOf(ctx), oldest)) {
+    const s = rate ? repriceSnapshot(rawSnap, rate) : rawSnap;
     if (guard && !shouldReplace(guard.get(s.week), s)) {
       kept++;
       continue;
@@ -60,6 +71,7 @@ export const model = {
     tolerancePct: z.number().min(0).default(5).describe("Allowed leftover per field, in percent of the session totals"),
     toleranceFloor: z.number().int().min(0).default(10_000).describe("A field whose session total is below this many tokens cannot fail the tolerance"),
     ratioFlag: z.number().min(0).default(DEFAULT_RATIO_FLAG).describe("Flag a cache-read/output ratio above this"),
+    pricesFile: z.string().optional().describe("Optional prices.yaml path relative to repoDir for pricing OpenCode scans"),
   }),
   upgrades: [
     {
