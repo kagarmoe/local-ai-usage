@@ -33,8 +33,10 @@ export const model = {
   methods: {
     build: {
       description: "Build the public summary and the private markdown from the latest snapshot of every week (swamp data only; nothing is written to the repo)",
-      arguments: z.object({}),
-      execute: async (_args: Record<string, never>, ctx: Ctx) => {
+      arguments: z.object({
+        opencodeLimits: z.unknown().optional().describe("Optional OpenCode Go usage limits JSON (from opencode-go-usage or opencode api)"),
+      }),
+      execute: async (args: { opencodeLimits?: unknown }, ctx: Ctx) => {
         const snaps: WeeklySnapshot[] = [];
         for (const name of ctx.globalArgs.sources as string[]) {
           const rows = await ctx.queryData(`modelName == "${name}" && specName == "weekly"`, "content");
@@ -43,7 +45,7 @@ export const model = {
         const events = Events.parse(parse(Deno.readTextFileSync(`${ctx.repoDir}/${ctx.globalArgs.eventsFile}`)) ?? []);
         const appRows = await ctx.queryData(`modelName == "${ctx.globalArgs.apps}" && specName == "apps"`, "content");
         const apps = appRows.length ? (typeof appRows[0] === "string" ? JSON.parse(appRows[0]) : appRows[0]) : null;
-        const pub = buildSummary(snaps, events, publicApps(apps), collectProviderStatus(snaps));
+        const pub = buildSummary(snaps, events, publicApps(apps), collectProviderStatus(snaps, undefined, args.opencodeLimits));
         ctx.logger.info("Built {weeks} weeks", { weeks: pub.weeks.length });
         return { dataHandles: [await ctx.writeResource("summary", "summary", { public: pub, markdown: renderMarkdown(snaps) })] };
       },

@@ -40,6 +40,50 @@ const toIso = (epochSec: number): string | null => {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 
+const OpenCodeWindowSchema = z.object({
+  percent: z.number().min(0).max(100),
+  resetsAt: z.union([z.string(), z.number()]).optional(),
+});
+const OpenCodeLimitsSchema = z.object({
+  rolling: OpenCodeWindowSchema.nullable().optional(),
+  weekly: OpenCodeWindowSchema.nullable().optional(),
+  monthly: OpenCodeWindowSchema.nullable().optional(),
+});
+
+const toIsoAny = (v: string | number | undefined): string | null => {
+  if (v === undefined) return null;
+  if (typeof v === "string") {
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  // opencode api returns epoch ms; epoch sec is also normalized safely
+  const ms = v > 1e12 ? v : v * 1000;
+  const d = new Date(ms);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+/** Parse OpenCode Go quota windows from either opencode-go-usage data or /api/experimental/usage/limits JSON. */
+export function parseOpenCodeGoLimits(input: unknown): QuotaWindow[] {
+  if (!input || typeof input !== "object") return [];
+  const obj = input as Record<string, unknown>;
+  const candidate = (obj.data && typeof obj.data === "object" && (obj.data as Record<string, unknown>).go)
+    ? (obj.data as Record<string, unknown>).go
+    : obj;
+  const parsed = OpenCodeLimitsSchema.safeParse(candidate);
+  if (!parsed.success) return [];
+  const out: QuotaWindow[] = [];
+  if (parsed.data.rolling) {
+    out.push({ name: "Rolling", usedPercent: parsed.data.rolling.percent, resetsAt: toIsoAny(parsed.data.rolling.resetsAt) });
+  }
+  if (parsed.data.weekly) {
+    out.push({ name: "Weekly", usedPercent: parsed.data.weekly.percent, resetsAt: toIsoAny(parsed.data.weekly.resetsAt) });
+  }
+  if (parsed.data.monthly) {
+    out.push({ name: "Monthly", usedPercent: parsed.data.monthly.percent, resetsAt: toIsoAny(parsed.data.monthly.resetsAt) });
+  }
+  return out;
+}
+
 /** Parse ~/.claude/rate-limits.json (written by statusline-dump.sh) without secrets. */
 export function parseClaudeRateLimits(text: string | null): {
   status: "live" | "unavailable";
@@ -150,10 +194,13 @@ export function buildProviderStatus(opts: {
   snaps: WeeklySnapshot[];
   claudeRateLimitsText?: string | null;
   agyLinesList?: string[][];
+  opencodeLimits?: unknown;
 }): ProviderStatusEntry[] {
   const claudeQuota = parseClaudeRateLimits(opts.claudeRateLimitsText ?? null);
   const opencodeSnaps = opts.snaps.filter((s) => s.tool === "opencode" && s.summary).sort((a, b) => b.week.localeCompare(a.week));
   const latestOc = opencodeSnaps[0];
+  const ocWindows = parseOpenCodeGoLimits(opts.opencodeLimits);
+  const ocLive = Boolean(latestOc?.summary || ocWindows.length > 0);
   const agy = aggregateAgyLines(opts.agyLinesList ?? []);
 
   return [
@@ -178,10 +225,13 @@ export function buildProviderStatus(opts: {
     {
       id: "opencode",
       label: "OpenCode",
-      status: latestOc?.summary ? "live" : "unavailable",
+      status: ocLive ? "live" : "unavailable",
       summary: latestOc?.summary
-        ? `Weekly stats live (${latestOc.week}); Go extra-credits state unavailable.`
-        : "No OpenCode weekly snapshots in datastore.",
+        ? `Weekly stats live (${latestOc.week})${ocWindows.length ? " + Go quota windows live" : ""}; Go extra-credits state unavailable.`
+        : ocWindows.length
+        ? "OpenCode Go quota windows live; no weekly token snapshots in datastore."
+        : "No OpenCode weekly snapshots or Go quota windows in datastore.",
+      ...(ocWindows.length ? { windows: ocWindows } : {}),
       ...(latestOc?.summary
         ? {
           readingAt: latestOc.scannedAt,
@@ -195,7 +245,9 @@ export function buildProviderStatus(opts: {
           },
           reason: "OpenCode Go extra-credits balance/cap unavailable (budgets: [])",
         }
-        : { reason: "No opencode weekly snapshots found" }),
+        : ocWindows.length
+        ? { reason: "OpenCode Go extra-credits balance/cap unavailable (budgets: [])" }
+        : { reason: "No opencode weekly snapshots or Go quota windows found" }),
     },
     {
       id: "agy",
@@ -233,8 +285,23 @@ export function buildProviderStatus(opts: {
 }
 
 /** Collect live local verdict sources from $HOME without exposing paths or secrets. */
-export function collectProviderStatus(snaps: WeeklySnapshot[], home = Deno.env.get("HOME") ?? ""): ProviderStatusEntry[] {
+export function collectProviderStatus(
+  snaps: WeeklySnapshot[],
+  home = Deno.env.get("HOME") ?? "",
+  opencodeLimits?: unknown,
+): ProviderStatusEntry[] {
   const claudeRateLimitsText = home ? readOptionalText(`${home}/.claude/rate-limits.json`) : null;
   const agyLinesList = home ? readAgyTranscripts(`${home}/.gemini/antigravity-cli/brain`) : [];
-  return buildProviderStatus({ snaps, claudeRateLimitsText, agyLinesList });
+  let ocLimits = opencodeLimits;
+  if (ocLimits === undefined && home) {
+    const ocText = readOptionalText(`${home}/.local/share/opencode/go-limits.json`);
+    if (ocText) {
+      try {
+        ocLimits = JSON.parse(ocText);
+      } catch {
+        ocLimits = undefined;
+      }
+    }
+  }
+  return buildProviderStatus({ snaps, claudeRateLimitsText, agyLinesList, opencodeLimits: ocLimits });
 }
