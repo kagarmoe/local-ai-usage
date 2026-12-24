@@ -181,8 +181,8 @@ function readAgyTranscripts(brainDir: string): string[][] {
   try {
     for (const entry of Deno.readDirSync(brainDir)) {
       if (!entry.isDirectory) continue;
-      const p = `${brainDir}/${entry.name}/.system_generated/logs/transcript.jsonl`;
-      const text = readOptionalText(p);
+      const base = `${brainDir}/${entry.name}/.system_generated/logs`;
+      const text = readOptionalText(`${base}/transcript.jsonl`) ?? readOptionalText(`${base}/transcript_full.jsonl`);
       if (text) out.push(text.split("\n"));
     }
   } catch {
