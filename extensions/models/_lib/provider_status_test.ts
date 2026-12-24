@@ -118,3 +118,26 @@ Deno.test("oikos-19: parseOpenCodeGoLimits handles partial windows and ignores i
   });
   assertEquals(partial.map((w) => [w.name, w.usedPercent]), [["Rolling", 25], ["Monthly", 60]]);
 });
+
+Deno.test("oikos-20: buildProviderStatus reports per-seat Codex Business status alongside unavailable seats", () => {
+  const entries = buildProviderStatus({
+    snaps: [],
+    codexSeats: [
+      {
+        seat: "kagarmoe",
+        status: "live",
+        calls: 3,
+        tokens: { input: 100, cacheRead: 200, cacheWrite: 0, output: 40, reasoning: 5 },
+        windows: [{ name: "5-hour", usedPercent: 14, resetsAt: null }],
+        readingAt: "2026-12-23T12:00:00.000Z",
+      },
+      { seat: "uw", status: "unavailable", reason: "No sessions/ or archived_sessions/ rollout files" },
+    ],
+  });
+  const codex = entries.find((e) => e.id === "codex")!;
+  assertEquals(codex.status, "live");
+  assertEquals(codex.calls, 3);
+  assertEquals(codex.windows, [{ name: "5-hour", usedPercent: 14, resetsAt: null }]);
+  assertEquals(codex.seats?.length, 2);
+  assertEquals(codex.seats?.[1].status, "unavailable");
+});

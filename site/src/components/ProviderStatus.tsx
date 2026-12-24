@@ -57,6 +57,20 @@ export function ProviderStatus({
                 {fmt(allInput(entry.tokens))} in · {fmt(entry.tokens.output)} out
               </p>
             )}
+            {entry.seats && entry.seats.length > 0 && (
+              <ul className="space-y-1 border-t pt-2 text-xs">
+                {entry.seats.map((s) => (
+                  <li key={s.seat} className="flex items-center justify-between gap-2">
+                    <span className="font-mono">{s.seat}</span>
+                    <span className="text-muted-foreground">
+                      {s.status === "live"
+                        ? `${s.calls ?? 0} calls${s.windows?.length ? ` · ${s.windows.map((w) => `${w.name} ${w.usedPercent}%`).join(", ")}` : ""}`
+                        : "unavailable"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {entry.reason && (
               <p className="text-xs text-muted-foreground">Note: {entry.reason}</p>
             )}
