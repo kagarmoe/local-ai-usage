@@ -108,3 +108,13 @@ Deno.test("oikos-18: buildProviderStatus attaches Claude Code weekly daily total
   const daySumInput = claudeSnap[0].summary!.perDay.reduce((sum, d) => sum + d.tokens.input, 0);
   assertEquals(daySumInput, cc.tokens!.input);
 });
+
+Deno.test("oikos-19: parseOpenCodeGoLimits handles partial windows and ignores invalid payloads", () => {
+  assertEquals(parseOpenCodeGoLimits(null), []);
+  assertEquals(parseOpenCodeGoLimits({ data: {} }), []);
+  const partial = parseOpenCodeGoLimits({
+    rolling: { percent: 25, resetsAt: "2026-12-24T08:00:00Z" },
+    monthly: { percent: 60 },
+  });
+  assertEquals(partial.map((w) => [w.name, w.usedPercent]), [["Rolling", 25], ["Monthly", 60]]);
+});
