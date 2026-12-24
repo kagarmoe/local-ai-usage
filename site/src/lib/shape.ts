@@ -29,6 +29,15 @@ export type ProviderStatusEntry = {
   calls?: number;
   tokens?: Tokens;
 };
+export type ToolShareSummary = {
+  status: "live" | "unavailable";
+  swampMethodCalls: number;
+  rawShellCalls: number;
+  denominator: number;
+  swampSharePct: number | null;
+  definition: string;
+  reason?: string;
+};
 export type Meta = {
   schemaVersion: number;
   generatedAt: string;
@@ -40,6 +49,8 @@ export type Meta = {
   };
   events: { date: string; label: string }[];
   providerStatus?: ProviderStatusEntry[];
+  toolShare?: ToolShareSummary;
+  reconciliation?: { timezone: string; dayBoundary: string };
 };
 export type Row = Record<string, string | number | null>;
 export type Series = { key: string; label: string; color?: string }[];

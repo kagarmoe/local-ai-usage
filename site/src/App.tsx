@@ -77,7 +77,7 @@ function Overview({ meta, weeks, by }: { meta: Meta; weeks: Week[]; by: Measure 
   return (
     <>
       <KpiRows k={k} />
-      <ProviderStatus entries={meta.providerStatus} />
+      <ProviderStatus entries={meta.providerStatus} toolShare={meta.toolShare} reconciliation={meta.reconciliation} />
       <div className="grid gap-6 lg:grid-cols-2">
         {TOOLS.map((t) => <Trend key={t} weeks={weeks} meta={meta} tool={t} kpi={k[t].find((x) => x.label === "Input per day")!} />)}
       </div>
