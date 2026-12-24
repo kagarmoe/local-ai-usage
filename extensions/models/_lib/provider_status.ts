@@ -1,5 +1,6 @@
 import { z } from "npm:zod@4.3.6";
 import { aggregateMuseLines } from "./muse.ts";
+import { aggregateOllamaUsage } from "./ollama.ts";
 import type { WeeklySnapshot } from "./scan.ts";
 
 export type QuotaWindow = {
@@ -217,6 +218,8 @@ export function buildProviderStatus(opts: {
   agyLinesList?: string[][];
   opencodeLimits?: unknown;
   museLinesList?: string[][];
+  ollamaLines?: string[];
+  ollamaPs?: unknown;
 }): ProviderStatusEntry[] {
   const claudeQuota = parseClaudeRateLimits(opts.claudeRateLimitsText ?? null);
   const opencodeSnaps = opts.snaps.filter((s) => s.tool === "opencode" && s.summary).sort((a, b) => b.week.localeCompare(a.week));
@@ -225,6 +228,7 @@ export function buildProviderStatus(opts: {
   const ocLive = Boolean(latestOc?.summary || ocWindows.length > 0);
   const agy = aggregateAgyLines(opts.agyLinesList ?? []);
   const muse = aggregateMuseLines(opts.museLinesList ?? []);
+  const ollama = aggregateOllamaUsage({ lines: opts.ollamaLines, psInput: opts.ollamaPs });
 
   return [
     {
@@ -286,9 +290,13 @@ export function buildProviderStatus(opts: {
     {
       id: "ollama",
       label: "Ollama (RTX 3090)",
-      status: "unavailable",
-      summary: "Historical per-model usage unavailable on disk.",
-      reason: "Ollama persists no token/latency/VRAM log (~/.ollama/ has no ledger; live /api/generate & /api/ps only)",
+      status: ollama.status,
+      summary: ollama.status === "live"
+        ? `Local Ollama usage live (${ollama.models.join(", ")}${ollama.avgLatencyMs !== null ? `, avg ${ollama.avgLatencyMs}ms` : ""}${ollama.vramGb !== null ? `, ${ollama.vramGb} GB VRAM` : ""}).`
+        : "Historical per-model usage unavailable on disk.",
+      ...(ollama.status === "live"
+        ? { calls: ollama.calls, tokens: ollama.tokens }
+        : { reason: ollama.reason }),
     },
     {
       id: "muse",
@@ -320,6 +328,8 @@ export function collectProviderStatus(
   const claudeRateLimitsText = home ? readOptionalText(`${home}/.claude/rate-limits.json`) : null;
   const agyLinesList = home ? readAgyTranscripts(`${home}/.gemini/antigravity-cli/brain`) : [];
   const museLinesList = home ? readMuseSessions(`${home}/.local/share/muse/sessions`) : [];
+  const ollamaUsageText = home ? readOptionalText(`${home}/.local/share/ollama/usage.jsonl`) : null;
+  const ollamaLines = ollamaUsageText ? ollamaUsageText.split("\n") : [];
   let ocLimits = opencodeLimits;
   if (ocLimits === undefined && home) {
     const ocText = readOptionalText(`${home}/.local/share/opencode/go-limits.json`);
@@ -331,5 +341,5 @@ export function collectProviderStatus(
       }
     }
   }
-  return buildProviderStatus({ snaps, claudeRateLimitsText, agyLinesList, opencodeLimits: ocLimits, museLinesList });
+  return buildProviderStatus({ snaps, claudeRateLimitsText, agyLinesList, opencodeLimits: ocLimits, museLinesList, ollamaLines });
 }
