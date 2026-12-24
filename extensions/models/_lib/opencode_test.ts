@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { DatabaseSync } from "node:sqlite";
-import { findDbs, hostOf, QUERIES, scanOpenCode, SECRET_TABLES } from "./opencode.ts";
+import { checkSharedRowTolerance, findDbs, hostOf, QUERIES, scanOpenCode, SECRET_TABLES } from "./opencode.ts";
+import { repriceSnapshot } from "./reprice.ts";
 
 type Tok = { input?: number; output?: number; reasoning?: number; read?: number; write?: number };
 type Row = { session: string; at: string; type?: string; provider?: string; model?: string; tok: Tok };
@@ -187,4 +188,29 @@ Deno.test("opencode: no query names a table that holds secrets", () => {
   for (const sql of Object.values(QUERIES)) {
     for (const t of SECRET_TABLES) assert(!new RegExp(`\\b${t}\\b`, "i").test(sql), `${t} in ${sql}`);
   }
+});
+
+Deno.test("oikos-14 (R8-1 & R8-2): shared-row tolerance helper and priced W51 scan", async () => {
+  const tolOk = checkSharedRowTolerance(
+    { input: 100_000, output: 1_000, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+    { input: 96_000, output: 1_000, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+    { tolerancePct: 5, toleranceFloor: 10_000 },
+  );
+  assertEquals(tolOk.withinTolerance, true);
+  assertEquals(tolOk.leftover.input, 4_000);
+
+  const tolFail = checkSharedRowTolerance(
+    { input: 100_000, output: 1_000, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+    { input: 90_000, output: 1_000, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+    { tolerancePct: 5, toleranceFloor: 10_000 },
+  );
+  assertEquals(tolFail.withinTolerance, false);
+
+  const db = await fixtureDb(await Deno.makeTempDir(), "boudicca", [{ id: "s1", at: "2026-12-16T10:00:00-08:00" }], [
+    { session: "s1", at: "2026-12-16T10:01:00-08:00", provider: "opencode-go", model: "claude-opus-4-7", tok: { input: 1_000_000, output: 100_000 } },
+  ]);
+  const [w51] = scanOpenCode([{ host: "boudicca", path: db }], [W51], NOW, OPTS);
+  const priced = repriceSnapshot(w51, (m) => (m === "claude-opus-4-7" ? { input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25 } : null));
+  assertEquals(priced.summary?.costUSD, 7.5);
+  assertEquals(priced.repriced?.approximate, true);
 });

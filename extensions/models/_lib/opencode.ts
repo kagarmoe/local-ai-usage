@@ -143,6 +143,23 @@ export function readCalls(dbs: OpenCodeDb[], from: Date, to: Date, skipProviders
  * Per local day in [from, to): the sessions created that day, all their rows (whatever week the rows fall in,
  * skipped providers included, as session_v2 includes them) against their session_v2 totals.
  */
+export function checkSharedRowTolerance(
+  sessionTokens: RawTokens,
+  rowTokens: RawTokens,
+  o: Pick<OpenCodeOptions, "tolerancePct" | "toleranceFloor">,
+): { leftover: RawTokens; pct: RawTokens; withinTolerance: boolean } {
+  const leftover = zero();
+  const pct = zero();
+  let within = true;
+  for (const f of FIELDS) {
+    leftover[f] = sessionTokens[f] - rowTokens[f];
+    const exact = sessionTokens[f] ? (leftover[f] / sessionTokens[f]) * 100 : 0;
+    pct[f] = Math.round(exact * 100) / 100;
+    if (sessionTokens[f] >= o.toleranceFloor && Math.abs(exact) > o.tolerancePct) within = false;
+  }
+  return { leftover, pct, withinTolerance: within };
+}
+
 export function reconcile(db: OpenCodeDb, from: Date, to: Date, o: Pick<OpenCodeOptions, "tolerancePct" | "toleranceFloor">): ReconcileDay[] {
   const conn = openReadOnly(db.path);
   try {
@@ -163,18 +180,11 @@ export function reconcile(db: OpenCodeDb, from: Date, to: Date, o: Pick<OpenCode
       }
       byDay.set(date, d);
     }
-    return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, d]) => {
-      const leftover = zero();
-      const pct = zero();
-      let within = true;
-      for (const f of FIELDS) {
-        leftover[f] = d.sessionTokens[f] - d.rowTokens[f];
-        const exact = d.sessionTokens[f] ? (leftover[f] / d.sessionTokens[f]) * 100 : 0;
-        pct[f] = Math.round(exact * 100) / 100; // reported to two decimals; the check uses the exact value
-        if (d.sessionTokens[f] >= o.toleranceFloor && Math.abs(exact) > o.tolerancePct) within = false;
-      }
-      return { date, ...d, leftover, pct, withinTolerance: within };
-    });
+    return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, d]) => ({
+      date,
+      ...d,
+      ...checkSharedRowTolerance(d.sessionTokens, d.rowTokens, o),
+    }));
   } finally {
     conn.close();
   }
