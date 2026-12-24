@@ -3,8 +3,8 @@ export type DataFile = { pathname: string; content: string };
 
 export async function render(pub: any): Promise<{ hash: string; files: DataFile[] }> {
   if (pub?.schemaVersion !== 1) throw new Error(`unsupported summary schemaVersion: ${pub?.schemaVersion}`);
-  const { schemaVersion, generatedAt, costBasis, baseline, events, weeks, apps } = pub;
-  const meta = { schemaVersion, generatedAt, costBasis, baseline, events };
+  const { schemaVersion, generatedAt, costBasis, baseline, events, weeks, apps, providerStatus } = pub;
+  const meta = { schemaVersion, generatedAt, costBasis, baseline, events, ...(providerStatus ? { providerStatus } : {}) };
   const files = [
     { pathname: "data/meta.json", content: JSON.stringify(meta) + "\n" },
     { pathname: "data/weeks.jsonl", content: (weeks as unknown[]).map((w) => JSON.stringify(w) + "\n").join("") },

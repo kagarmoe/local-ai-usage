@@ -4,6 +4,7 @@ import { Breadcrumb, DayView, MeasureSwitch, WeekList, WeekView } from "@/compon
 import { Heatmap } from "@/components/Heatmap";
 import { KpiRows } from "@/components/KpiCards";
 import { NavProvider, useGo, useLocationSearch } from "@/components/Nav";
+import { ProviderStatus } from "@/components/ProviderStatus";
 import { appRows, appTotals, type Apps } from "@/lib/apps";
 import { days, drillWeeks, href, parseView, type Nav } from "@/lib/drill";
 import { cacheReadPct, heatmap, kpis, modelMix, parseWeeks, span, tokenRows, TOOL_NAMES, TOOLS, weekly, WHICH, type Measure, type Meta, type Row, type Week } from "@/lib/shape";
@@ -76,6 +77,7 @@ function Overview({ meta, weeks, by }: { meta: Meta; weeks: Week[]; by: Measure 
   return (
     <>
       <KpiRows k={k} />
+      <ProviderStatus entries={meta.providerStatus} />
       <div className="grid gap-6 lg:grid-cols-2">
         {TOOLS.map((t) => <Trend key={t} weeks={weeks} meta={meta} tool={t} kpi={k[t].find((x) => x.label === "Input per day")!} />)}
       </div>
