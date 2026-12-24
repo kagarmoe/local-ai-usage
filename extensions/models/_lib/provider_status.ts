@@ -1,4 +1,5 @@
 import { z } from "npm:zod@4.3.6";
+import { aggregateMuseLines } from "./muse.ts";
 import type { WeeklySnapshot } from "./scan.ts";
 
 export type QuotaWindow = {
@@ -189,12 +190,33 @@ function readAgyTranscripts(brainDir: string): string[][] {
   return out;
 }
 
+function readMuseSessions(sessionsDir: string): string[][] {
+  const out: string[][] = [];
+  const walk = (dir: string) => {
+    try {
+      for (const entry of Deno.readDirSync(dir)) {
+        const p = `${dir}/${entry.name}`;
+        if (entry.isDirectory) walk(p);
+        else if (entry.isFile && entry.name === "session.jsonl") {
+          const text = readOptionalText(p);
+          if (text) out.push(text.split("\n"));
+        }
+      }
+    } catch {
+      return;
+    }
+  };
+  walk(sessionsDir);
+  return out;
+}
+
 /** Build public provider-status + quota-windows summary from snapshots and local verdict sources. */
 export function buildProviderStatus(opts: {
   snaps: WeeklySnapshot[];
   claudeRateLimitsText?: string | null;
   agyLinesList?: string[][];
   opencodeLimits?: unknown;
+  museLinesList?: string[][];
 }): ProviderStatusEntry[] {
   const claudeQuota = parseClaudeRateLimits(opts.claudeRateLimitsText ?? null);
   const opencodeSnaps = opts.snaps.filter((s) => s.tool === "opencode" && s.summary).sort((a, b) => b.week.localeCompare(a.week));
@@ -202,6 +224,7 @@ export function buildProviderStatus(opts: {
   const ocWindows = parseOpenCodeGoLimits(opts.opencodeLimits);
   const ocLive = Boolean(latestOc?.summary || ocWindows.length > 0);
   const agy = aggregateAgyLines(opts.agyLinesList ?? []);
+  const muse = aggregateMuseLines(opts.museLinesList ?? []);
 
   return [
     {
@@ -270,9 +293,13 @@ export function buildProviderStatus(opts: {
     {
       id: "muse",
       label: "Muse",
-      status: "unavailable",
-      summary: "Per-model token attribution unavailable.",
-      reason: "goal_usage_attribution events in ~/.local/share/muse/sessions lack model attribution join",
+      status: muse.status,
+      summary: muse.status === "live"
+        ? `Attributed ${muse.assigned} usage record(s) across ${muse.sessions} session(s) (${muse.byModel.map((m) => m.model).join(", ")}).`
+        : "Per-model token attribution unavailable.",
+      ...(muse.status === "live"
+        ? { calls: muse.assigned, tokens: muse.tokens }
+        : { reason: muse.reason }),
     },
     {
       id: "grok",
@@ -292,6 +319,7 @@ export function collectProviderStatus(
 ): ProviderStatusEntry[] {
   const claudeRateLimitsText = home ? readOptionalText(`${home}/.claude/rate-limits.json`) : null;
   const agyLinesList = home ? readAgyTranscripts(`${home}/.gemini/antigravity-cli/brain`) : [];
+  const museLinesList = home ? readMuseSessions(`${home}/.local/share/muse/sessions`) : [];
   let ocLimits = opencodeLimits;
   if (ocLimits === undefined && home) {
     const ocText = readOptionalText(`${home}/.local/share/opencode/go-limits.json`);
@@ -303,5 +331,5 @@ export function collectProviderStatus(
       }
     }
   }
-  return buildProviderStatus({ snaps, claudeRateLimitsText, agyLinesList, opencodeLimits: ocLimits });
+  return buildProviderStatus({ snaps, claudeRateLimitsText, agyLinesList, opencodeLimits: ocLimits, museLinesList });
 }
