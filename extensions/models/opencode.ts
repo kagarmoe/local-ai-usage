@@ -36,7 +36,9 @@ async function scanWeeks(ctx: Ctx, pick: (oldest: Date, now: Date) => string[], 
   const rate = prices
     ? (model: string, date: string) => {
       const month = date.slice(0, 7);
-      return prices.claude[model] ?? prices.codex[model] ?? prices.codexByMonth?.[month]?.[model] ?? null;
+      const base = model.includes("/") ? model.split("/").slice(1).join("/") : model;
+      return prices.claude[model] ?? prices.claude[base] ?? prices.codex[model] ?? prices.codex[base] ??
+        prices.codexByMonth?.[month]?.[model] ?? prices.codexByMonth?.[month]?.[base] ?? null;
     }
     : null;
   const dataHandles = [];

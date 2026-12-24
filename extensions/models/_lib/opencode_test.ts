@@ -210,7 +210,7 @@ Deno.test("oikos-14 (R8-1 & R8-2): shared-row tolerance helper and priced W51 sc
     { session: "s1", at: "2026-12-16T10:01:00-08:00", provider: "opencode-go", model: "claude-opus-4-7", tok: { input: 1_000_000, output: 100_000 } },
   ]);
   const [w51] = scanOpenCode([{ host: "boudicca", path: db }], [W51], NOW, OPTS);
-  const priced = repriceSnapshot(w51, (m) => (m === "claude-opus-4-7" ? { input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25 } : null));
+  const priced = repriceSnapshot(w51, (m) => (m.endsWith("claude-opus-4-7") ? { input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25 } : null));
   assertEquals(priced.summary?.costUSD, 7.5);
   assertEquals(priced.repriced?.approximate, true);
 });
