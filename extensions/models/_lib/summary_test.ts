@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { buildSnapshots } from "./scan.ts";
+import { buildProviderStatus } from "./provider_status.ts";
 import { buildSummary, renderMarkdown } from "./summary.ts";
 import { call } from "./test_util.ts";
 
@@ -63,4 +64,12 @@ Deno.test("buildSummary publishes non-plain model ids (ARNs, fine-tune ids) as o
 Deno.test("buildSummary marks each tool complete or not, separately from the week status", () => {
   const w = buildSummary([...cc, ...cx], events).weeks[0];
   assertEquals([w.status, w.claudeCode?.complete, w.codex?.complete], ["incomplete", true, false]);
+});
+
+Deno.test("oikos-12: renderMarkdown includes full provider status table when supplied", () => {
+  const providers = buildProviderStatus({ snaps: [...cc, ...cx] });
+  const md = renderMarkdown([...cc, ...cx], providers);
+  for (const label of ["Claude Code", "Codex", "OpenCode", "Agy (Antigravity)", "Ollama (RTX 3090)", "Muse", "Grok"]) {
+    assert(md.includes(label), `Missing provider ${label}`);
+  }
 });

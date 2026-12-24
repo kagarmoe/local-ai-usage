@@ -118,8 +118,16 @@ const fmt = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `
 const usd = (n: number | null) => (n === null ? "n/a" : `$${n.toFixed(2)}`);
 
 /** Private detail for `swamp report get`. Contains project names: never publish. */
-export function renderMarkdown(snaps: WeeklySnapshot[]): string {
+export function renderMarkdown(snaps: WeeklySnapshot[], providerStatus?: ProviderStatusEntry[]): string {
   const out = ["# local-ai-usage (private)", ""];
+  if (providerStatus?.length) {
+    out.push("## Providers", "", "| Provider | Status | Summary | Calls | Tokens |", "|---|---|---|---|---|");
+    for (const p of providerStatus) {
+      const tok = p.tokens ? `${fmt(p.tokens.input + p.tokens.cacheRead)} in / ${fmt(p.tokens.output)} out` : "n/a";
+      out.push(`| ${p.label} | ${p.status} | ${p.summary} | ${p.calls ?? "n/a"} | ${tok} |`);
+    }
+    out.push("");
+  }
   const sorted = [...snaps].sort((a, b) => b.week.localeCompare(a.week) || a.tool.localeCompare(b.tool));
   for (const s of sorted) {
     out.push(`## ${s.week} ${s.tool}${s.complete ? "" : " (incomplete)"}`, "");
