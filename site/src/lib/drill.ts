@@ -1,6 +1,6 @@
 // Drill-down: the view a URL asks for, links between views, and per-day and per-hour rows. Pure; imports only shape.ts.
 import {
-  addDays, anyPlotted, DAYS, MEASURES, mixRow, palette, present, tokenRow, tokenSeries,
+  addDays, anyPlotted, usable, DAYS, MEASURES, mixRow, palette, present, tokenRow, tokenSeries,
   type Day, type Hour, type Measure, type Row, type Series, type Tool, type ToolWeek, type Week, type Which,
 } from "./shape.ts";
 
@@ -24,7 +24,7 @@ export function parseView(search: string, weeks: Week[]): Nav {
   if (!wk) return nav({ level: "overview" });
   const w = anyPlotted(weeks).find((w) => w.week === wk);
   if (!w) {
-    const early = weeks.some((x) => x.week === wk && x.status === "incomplete");
+    const early = weeks.some((x) => x.week === wk && x.status === "incomplete" && usable(x) === null);
     return nav({ level: "overview" }, early ? `${wk} starts before the oldest log, so it is not plotted.` : `No data for week ${wk}.`);
   }
   if (!day) return nav({ level: "week", week: w });
