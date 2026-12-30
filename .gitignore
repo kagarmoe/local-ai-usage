@@ -26,3 +26,6 @@
 
 # Usage data lives in swamp data and the Vercel Blob store, never in the repo
 public/summary.json
+
+# Skill copies swamp makes for other agents; `swamp extension install` puts them back
+/.agents/skills/
