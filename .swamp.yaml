@@ -4,6 +4,10 @@ repoId: 17909eb2-2c3b-4b8c-baf8-485f9978daea
 tools:
   - claude
   - codex
+  - opencode
+  - antigravity
+  - muse
+  - qwen-local
 gitignoreManaged: true
 upgradedAt: "2026-12-29T11:13:14.617Z"
 trustedCollectives:
