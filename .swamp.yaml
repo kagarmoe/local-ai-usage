@@ -1,4 +1,4 @@
-swampVersion: 20261230.033656.0
+swampVersion: 20261231.030247.0
 initializedAt: "2026-10-10T00:19:36.734Z"
 repoId: 17909eb2-2c3b-4b8c-baf8-485f9978daea
 tools:
@@ -9,7 +9,7 @@ tools:
   - muse
   - qwen-local
 gitignoreManaged: true
-upgradedAt: "2026-12-30T11:13:11.751Z"
+upgradedAt: "2026-12-31T11:13:03.219Z"
 trustedCollectives:
   - swamp
   - keeb
