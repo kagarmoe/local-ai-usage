@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
-import { aggregateAgyLines, buildProviderStatus, parseClaudeRateLimits, parseOpenCodeGoLimits } from "./provider_status.ts";
+import { aggregateAgyLines, buildProviderStatus, collectProviderStatus, parseClaudeRateLimits, parseOpenCodeGoLimits } from "./provider_status.ts";
 import { buildSnapshots } from "./scan.ts";
 import { call } from "./test_util.ts";
 
@@ -119,25 +119,28 @@ Deno.test("oikos-19: parseOpenCodeGoLimits handles partial windows and ignores i
   assertEquals(partial.map((w) => [w.name, w.usedPercent]), [["Rolling", 25], ["Monthly", 60]]);
 });
 
-Deno.test("oikos-20: buildProviderStatus reports per-seat Codex Business status alongside unavailable seats", () => {
-  const entries = buildProviderStatus({
-    snaps: [],
-    codexSeats: [
-      {
-        seat: "kagarmoe",
-        status: "live",
-        calls: 3,
-        tokens: { input: 100, cacheRead: 200, cacheWrite: 0, output: 40, reasoning: 5 },
-        windows: [{ name: "5-hour", usedPercent: 14, resetsAt: null }],
-        readingAt: "2026-12-23T12:00:00.000Z",
-      },
-      { seat: "uw", status: "unavailable", reason: "No sessions/ or archived_sessions/ rollout files" },
-    ],
-  });
-  const codex = entries.find((e) => e.id === "codex")!;
-  assertEquals(codex.status, "live");
-  assertEquals(codex.calls, 3);
-  assertEquals(codex.windows, [{ name: "5-hour", usedPercent: 14, resetsAt: null }]);
-  assertEquals(codex.seats?.length, 2);
-  assertEquals(codex.seats?.[1].status, "unavailable");
+Deno.test("oikos-166: collectProviderStatus never reads or publishes ~/.codex-seats folder names", () => {
+  const home = Deno.makeTempDirSync();
+  try {
+    Deno.mkdirSync(`${home}/.codex-seats/example-seat/sessions`, { recursive: true });
+    Deno.writeTextFileSync(
+      `${home}/.codex-seats/example-seat/sessions/rollout-a.jsonl`,
+      JSON.stringify({
+        timestamp: "2026-12-16T11:00:01Z",
+        type: "event_msg",
+        payload: { type: "token_count", info: { total_token_usage: { total_tokens: 20 }, last_token_usage: { input_tokens: 15, output_tokens: 5 } } },
+      }),
+    );
+    const snaps = buildSnapshots({
+      tool: "codex", weeks: ["2026-W51"], oldest: new Date(2026, 11, 14), now: new Date("2026-12-21T00:00:00Z"), skipped: 0,
+      calls: [call("2026-12-16T10:00:00-08:00", { model: "gpt-5.3-codex", input: 500, cacheRead: 1000, output: 50 })],
+    });
+    const entries = collectProviderStatus(snaps, home);
+    assert(!JSON.stringify(entries).includes("example-seat"));
+    const codex = entries.find((e) => e.id === "codex")!;
+    assertEquals([codex.label, codex.status, codex.calls, "seats" in codex], ["Codex", "live", 1, false]);
+    assertEquals(codex.tokens, snaps[0].summary!.tokens);
+  } finally {
+    Deno.removeSync(home, { recursive: true });
+  }
 });

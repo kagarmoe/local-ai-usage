@@ -1,5 +1,4 @@
 import { z } from "npm:zod@4.3.6";
-import { collectCodexSeats, type CodexSeatStatus } from "./codex_seats.ts";
 import { aggregateMuseLines } from "./muse.ts";
 import { aggregateOllamaUsage } from "./ollama.ts";
 import type { WeeklySnapshot } from "./scan.ts";
@@ -28,7 +27,6 @@ export type ProviderStatusEntry = {
   windows?: QuotaWindow[];
   calls?: number;
   tokens?: ProviderTokens;
-  seats?: CodexSeatStatus[];
 };
 
 const ClaudeLimitsSchema = z.object({
@@ -222,43 +220,12 @@ export function buildProviderStatus(opts: {
   museLinesList?: string[][];
   ollamaLines?: string[];
   ollamaPs?: unknown;
-  codexSeats?: CodexSeatStatus[];
 }): ProviderStatusEntry[] {
   const claudeQuota = parseClaudeRateLimits(opts.claudeRateLimitsText ?? null);
   const claudeSnaps = opts.snaps.filter((s) => s.tool === "claudeCode" && s.summary).sort((a, b) => b.week.localeCompare(a.week));
   const latestClaude = claudeSnaps[0];
   const codexSnaps = opts.snaps.filter((s) => s.tool === "codex" && s.summary).sort((a, b) => b.week.localeCompare(a.week));
   const latestCodex = codexSnaps[0];
-  const codexSeats = opts.codexSeats ?? [];
-  const liveSeats = codexSeats.filter((s) => s.status === "live");
-  const codexLive = liveSeats.length > 0 || Boolean(latestCodex?.summary);
-  const codexSeatTokens: ProviderTokens | undefined = liveSeats.length > 0
-    ? liveSeats.reduce<ProviderTokens>(
-      (acc, s) => ({
-        input: acc.input + (s.tokens?.input ?? 0),
-        cacheRead: acc.cacheRead + (s.tokens?.cacheRead ?? 0),
-        cacheWrite: (acc.cacheWrite ?? 0) + (s.tokens?.cacheWrite ?? 0),
-        output: acc.output + (s.tokens?.output ?? 0),
-        reasoning: (acc.reasoning ?? 0) + (s.tokens?.reasoning ?? 0),
-      }),
-      { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 },
-    )
-    : latestCodex?.summary
-    ? {
-      input: latestCodex.summary.tokens.input,
-      cacheRead: latestCodex.summary.tokens.cacheRead,
-      cacheWrite: latestCodex.summary.tokens.cacheWrite,
-      output: latestCodex.summary.tokens.output,
-      ...(latestCodex.summary.tokens.reasoning !== undefined ? { reasoning: latestCodex.summary.tokens.reasoning } : {}),
-    }
-    : undefined;
-  const codexSeatCalls = liveSeats.length > 0
-    ? liveSeats.reduce((sum, s) => sum + (s.calls ?? 0), 0)
-    : latestCodex?.summary?.calls;
-  const latestSeatWithWindows = liveSeats
-    .filter((s) => s.windows?.length)
-    .sort((a, b) => (b.readingAt ?? "").localeCompare(a.readingAt ?? ""))[0];
-  const codexWindows: QuotaWindow[] = latestSeatWithWindows?.windows ?? [];
   const opencodeSnaps = opts.snaps.filter((s) => s.tool === "opencode" && s.summary).sort((a, b) => b.week.localeCompare(a.week));
   const latestOc = opencodeSnaps[0];
   const ocWindows = parseOpenCodeGoLimits(opts.opencodeLimits);
@@ -294,23 +261,21 @@ export function buildProviderStatus(opts: {
     },
     {
       id: "codex",
-      label: "Codex (Business per-seat)",
-      status: codexLive ? "live" : "unavailable",
-      summary: codexSeats.length > 0
-        ? `${liveSeats.length}/${codexSeats.length} Business seat(s) live${latestCodex?.summary ? `; default ~/.codex weekly totals (${latestCodex.week}) in charts above` : ""}.`
-        : latestCodex?.summary
-        ? `Weekly totals live (${latestCodex.week}); per-seat ~/.codex-seats/* unavailable.`
-        : "Default ~/.codex weekly totals in charts above; per-seat Business usage unavailable.",
-      ...(codexSeats.length > 0 && liveSeats.length < codexSeats.length
-        ? { reason: `${codexSeats.length - liveSeats.length}/${codexSeats.length} seat(s) have no sessions/ rollouts` }
-        : codexSeats.length === 0
-        ? { reason: "~/.codex-seats/*/sessions absent (codex-usage reads default ~/.codex only)" }
-        : {}),
-      ...(latestSeatWithWindows?.readingAt ? { readingAt: latestSeatWithWindows.readingAt } : {}),
-      ...(codexWindows.length ? { windows: codexWindows } : {}),
-      ...(codexSeatCalls !== undefined ? { calls: codexSeatCalls } : {}),
-      ...(codexSeatTokens ? { tokens: codexSeatTokens } : {}),
-      ...(codexSeats.length ? { seats: codexSeats } : {}),
+      label: "Codex",
+      status: latestCodex?.summary ? "live" : "unavailable",
+      summary: latestCodex?.summary ? `Weekly totals live (${latestCodex.week}).` : "No Codex weekly snapshots in datastore.",
+      ...(latestCodex?.summary
+        ? {
+          calls: latestCodex.summary.calls,
+          tokens: {
+            input: latestCodex.summary.tokens.input,
+            cacheRead: latestCodex.summary.tokens.cacheRead,
+            cacheWrite: latestCodex.summary.tokens.cacheWrite,
+            output: latestCodex.summary.tokens.output,
+            ...(latestCodex.summary.tokens.reasoning !== undefined ? { reasoning: latestCodex.summary.tokens.reasoning } : {}),
+          },
+        }
+        : { reason: "No Codex weekly snapshots found" }),
     },
     {
       id: "opencode",
@@ -405,6 +370,5 @@ export function collectProviderStatus(
       }
     }
   }
-  const codexSeats = home ? collectCodexSeats(home, Deno.env.get("CODEX_HOME")) : [];
-  return buildProviderStatus({ snaps, claudeRateLimitsText, agyLinesList, opencodeLimits: ocLimits, museLinesList, ollamaLines, codexSeats });
+  return buildProviderStatus({ snaps, claudeRateLimitsText, agyLinesList, opencodeLimits: ocLimits, museLinesList, ollamaLines });
 }
